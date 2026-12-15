@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
+import { AppProvider } from '@/components/AppContext';
 import { AppShell } from '@/components/AppShell';
 import { OnboardingWallet } from '@/components/OnboardingWallet';
 import { requirePageUser } from '@/lib/auth-helpers';
 import { listAccountsWithBalance } from '@/lib/data/accounts';
+import { getLastUsedAccountId, listCategories } from '@/lib/data/categories';
+import { getJakartaToday, getYesterdayJakarta } from '@/lib/date';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,9 +23,22 @@ export default async function ProtectedAppLayout({
     return <OnboardingWallet userName={user.name} />;
   }
 
+  const [categories, lastAccountId] = await Promise.all([
+    listCategories(user.id, { includeArchived: true }),
+    getLastUsedAccountId(user.id),
+  ]);
+
   return (
-    <AppShell userName={user.name} userEmail={user.email}>
-      {children}
-    </AppShell>
+    <AppProvider
+      initialAccounts={accounts}
+      initialCategories={categories}
+      initialLastAccountId={lastAccountId}
+      today={getJakartaToday()}
+      yesterday={getYesterdayJakarta()}
+    >
+      <AppShell userName={user.name} userEmail={user.email}>
+        {children}
+      </AppShell>
+    </AppProvider>
   );
 }

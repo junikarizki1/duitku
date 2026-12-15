@@ -1,14 +1,24 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Metadata } from 'next';
+import { TransactionsClient } from '@/components/transactions/TransactionsClient';
+import { requirePageUser } from '@/lib/auth-helpers';
+import { listTransactions } from '@/lib/data/transactions';
 
-export default function TransaksiPage() {
+export const metadata: Metadata = {
+  title: 'Transaksi',
+};
+
+export const dynamic = 'force-dynamic';
+
+export default async function TransaksiPage() {
+  const user = await requirePageUser();
+  const data = await listTransactions(user.id, { page: 1, limit: 30 });
+
   return (
-    <Card className="rounded-2xl shadow-sm">
-      <CardHeader>
-        <CardTitle>Transaksi</CardTitle>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Daftar dan filter transaksi akan diimplementasikan pada Fase 2.
-      </CardContent>
-    </Card>
+    <TransactionsClient
+      initialItems={data.items}
+      initialTotalCount={data.totalCount}
+      initialHasMore={data.hasMore}
+      initialTotals={data.totals}
+    />
   );
 }

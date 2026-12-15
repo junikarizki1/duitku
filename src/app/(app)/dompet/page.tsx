@@ -1,14 +1,19 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Metadata } from 'next';
+import { WalletsClient } from '@/components/wallets/WalletsClient';
+import { requirePageUser } from '@/lib/auth-helpers';
+import { listAccountsWithBalance } from '@/lib/data/accounts';
 
-export default function DompetPage() {
-  return (
-    <Card className="rounded-2xl shadow-sm">
-      <CardHeader>
-        <CardTitle>Dompet</CardTitle>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Pengelolaan dompet lengkap akan diimplementasikan pada Fase 2.
-      </CardContent>
-    </Card>
-  );
+export const metadata: Metadata = {
+  title: 'Dompet',
+};
+
+export const dynamic = 'force-dynamic';
+
+export default async function DompetPage() {
+  const user = await requirePageUser();
+  const accounts = await listAccountsWithBalance(user.id, {
+    includeArchived: true,
+  });
+
+  return <WalletsClient initialAccounts={accounts} />;
 }

@@ -5,7 +5,6 @@ import {
   BarChart3,
   CalendarClock,
   Home,
-  LayoutGrid,
   LogOut,
   Menu,
   PiggyBank,
@@ -17,17 +16,11 @@ import {
 import { signOut } from 'next-auth/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useState } from 'react';
-import { toast } from 'sonner';
+import type { ReactNode } from 'react';
+import { useAppContext } from '@/components/AppContext';
+import { QuickAddTransaction } from '@/components/QuickAddTransaction';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
 interface AppShellProps {
@@ -49,14 +42,10 @@ const DESKTOP_NAV = [
 
 export function AppShell({ userName, userEmail, children }: AppShellProps) {
   const pathname = usePathname();
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const { openQuickAdd } = useAppContext();
 
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname.startsWith(href);
-
-  const handleOpenQuickAdd = () => {
-    setQuickAddOpen(true);
-  };
 
   return (
     <div className="min-h-screen flex bg-background text-foreground">
@@ -78,7 +67,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         <div className="p-4">
           <Button
             type="button"
-            onClick={handleOpenQuickAdd}
+            onClick={() => openQuickAdd(null)}
             className="w-full h-11 rounded-xl font-medium gap-2 shadow-sm"
           >
             <Plus className="h-5 w-5" />
@@ -181,7 +170,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           <div className="flex items-center justify-center">
             <button
               type="button"
-              onClick={handleOpenQuickAdd}
+              onClick={() => openQuickAdd(null)}
               aria-label="Tambah transaksi cepat"
               className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition-transform active:scale-95"
             >
@@ -220,33 +209,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         </div>
       </nav>
 
-      {/* Placeholder Quick Add Dialog for Fase 1 (expanded in Fase 2) */}
-      <Dialog open={quickAddOpen} onOpenChange={setQuickAddOpen}>
-        <DialogContent className="sm:max-w-md rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <LayoutGrid className="h-5 w-5 text-primary" />
-              <span>Catat Transaksi</span>
-            </DialogTitle>
-            <DialogDescription>
-              Formulir catat transaksi cepat akan dilengkapi pada Fase 2.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-11 rounded-xl"
-              onClick={() => {
-                setQuickAddOpen(false);
-                toast.info('Siap dilanjutkan di Fase 2.');
-              }}
-            >
-              Tutup
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <QuickAddTransaction />
     </div>
   );
 }

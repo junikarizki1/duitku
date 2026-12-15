@@ -1,14 +1,17 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Metadata } from 'next';
+import { CategoriesClient } from '@/components/categories/CategoriesClient';
+import { requirePageUser } from '@/lib/auth-helpers';
+import { listCategories } from '@/lib/data/categories';
 
-export default function KategoriPage() {
-  return (
-    <Card className="rounded-2xl shadow-sm">
-      <CardHeader>
-        <CardTitle>Kategori</CardTitle>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Pengelolaan kategori akan diimplementasikan pada Fase 2.
-      </CardContent>
-    </Card>
-  );
+export const metadata: Metadata = {
+  title: 'Kategori',
+};
+
+export const dynamic = 'force-dynamic';
+
+export default async function KategoriPage() {
+  const user = await requirePageUser();
+  const categories = await listCategories(user.id, { includeArchived: true });
+
+  return <CategoriesClient initialCategories={categories} />;
 }
