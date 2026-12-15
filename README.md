@@ -45,7 +45,7 @@ Salin `.env.example` menjadi `.env.local` dan isi nilainya:
 | Perintah | Deskripsi |
 | --- | --- |
 | `npm run dev` | Menjalankan server pengembangan Next.js (Turbopack) |
-| `npm run build` | Membangun bundle produksi (`next build --turbopack`) |
+| `npm run build` | Membangun bundle produksi (`next build`) |
 | `npm run start` | Menjalankan hasil build produksi |
 | `npm run lint` | Memeriksa aturan ESLint |
 | `npm test` | Menjalankan seluruh pengujian unit Vitest |

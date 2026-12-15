@@ -6,7 +6,7 @@ import {
 } from '@/lib/data/user';
 import { registerSchema } from '@/lib/validators';
 
-export function isRegistrationAllowed(): boolean {
+function isRegistrationAllowed(): boolean {
   return process.env.ALLOW_REGISTRATION !== 'false';
 }
 
@@ -56,6 +56,9 @@ export async function POST(request: Request) {
     if (err instanceof EmailAlreadyRegisteredError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
+    const errName = err instanceof Error ? err.name : 'UnknownError';
+    const pgCode = (err as { code?: string })?.code;
+    console.error('[auth/register] error:', errName, pgCode ?? '');
     return NextResponse.json(
       { error: 'Terjadi kesalahan saat mendaftarkan akun. Silakan coba lagi.' },
       { status: 500 }

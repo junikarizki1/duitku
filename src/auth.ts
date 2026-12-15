@@ -9,7 +9,7 @@ import { authConfig } from './auth.config';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
-  secret: process.env.AUTH_SECRET,
+  secret: process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
   session: {
     strategy: 'jwt',
     maxAge: 30 * 24 * 60 * 60,
@@ -28,33 +28,40 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         const { email, password } = parsed.data;
-        const db = getDb();
+        try {
+          const db = getDb();
 
-        const [user] = await db
-          .select({
-            id: users.id,
-            email: users.email,
-            name: users.name,
-            passwordHash: users.passwordHash,
-          })
-          .from(users)
-          .where(sql`lower(${users.email}) = ${email}`)
-          .limit(1);
+          const [user] = await db
+            .select({
+              id: users.id,
+              email: users.email,
+              name: users.name,
+              passwordHash: users.passwordHash,
+            })
+            .from(users)
+            .where(sql`lower(${users.email}) = ${email}`)
+            .limit(1);
 
-        if (!user) {
-          return null;
+          if (!user) {
+            return null;
+          }
+
+          const isValid = await bcrypt.compare(password, user.passwordHash);
+          if (!isValid) {
+            return null;
+          }
+
+          return {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+          };
+        } catch (err) {
+          const errName = err instanceof Error ? err.name : 'UnknownError';
+          const pgCode = (err as { code?: string })?.code;
+          console.error('[auth/authorize] error:', errName, pgCode ?? '');
+          throw err;
         }
-
-        const isValid = await bcrypt.compare(password, user.passwordHash);
-        if (!isValid) {
-          return null;
-        }
-
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-        };
       },
     }),
   ],
