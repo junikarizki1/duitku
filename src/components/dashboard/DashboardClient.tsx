@@ -115,7 +115,7 @@ export function DashboardClient({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-9 w-9 rounded-lg"
+            className="h-11 w-11 rounded-lg"
             aria-label="Bulan sebelumnya"
             disabled={loading}
             onClick={() => void loadMonth(shiftMonth(data.month, -1))}
@@ -129,7 +129,7 @@ export function DashboardClient({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-9 w-9 rounded-lg"
+            className="h-11 w-11 rounded-lg"
             aria-label="Bulan berikutnya"
             disabled={loading}
             onClick={() => void loadMonth(shiftMonth(data.month, 1))}

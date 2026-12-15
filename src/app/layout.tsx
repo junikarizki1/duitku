@@ -24,6 +24,11 @@ export const metadata: Metadata = {
   description:
     'Catat pemasukan, pengeluaran, transfer antar dompet, anggaran bulanan, dan laporan keuangan pribadi dengan mudah.',
   applicationName: 'DuitKu',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: '/icons/icon.svg',
+    apple: '/icons/icon-192.png',
+  },
 };
 
 export const viewport: Viewport = {

@@ -285,7 +285,7 @@ export function WalletsClient({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-10 w-10 rounded-xl"
+                        className="h-11 w-11 rounded-xl"
                         onClick={() => openEdit(acc)}
                         aria-label={`Ubah ${acc.name}`}
                         title="Ubah dompet"
@@ -296,7 +296,7 @@ export function WalletsClient({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-10 w-10 rounded-xl"
+                        className="h-11 w-11 rounded-xl"
                         onClick={() => handleToggleArchive(acc)}
                         aria-label={`Arsipkan ${acc.name}`}
                         title="Arsipkan dompet"
@@ -308,7 +308,7 @@ export function WalletsClient({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-10 w-10 rounded-xl text-destructive hover:text-destructive"
+                          className="h-11 w-11 rounded-xl text-destructive hover:text-destructive"
                           onClick={() => setDeleteTarget(acc)}
                           aria-label={`Hapus ${acc.name}`}
                           title="Hapus permanen"

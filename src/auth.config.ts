@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 const AUTH_PAGES = new Set(['/masuk', '/daftar', '/login', '/register']);
 
 export const authConfig = {
+  trustHost: true,
   pages: {
     signIn: '/masuk',
   },

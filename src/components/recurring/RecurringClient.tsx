@@ -337,7 +337,7 @@ export function RecurringClient({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-xl"
+                      className="h-11 w-11 rounded-xl"
                       onClick={() => handleToggleActive(rule)}
                       aria-label={rule.active ? 'Jeda jadwal' : 'Aktifkan jadwal'}
                       title={rule.active ? 'Jeda' : 'Aktifkan'}
@@ -352,7 +352,7 @@ export function RecurringClient({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-xl"
+                      className="h-11 w-11 rounded-xl"
                       onClick={() => openEdit(rule)}
                       aria-label={`Ubah ${rule.categoryName}`}
                     >
@@ -362,7 +362,7 @@ export function RecurringClient({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-xl text-destructive hover:text-destructive"
+                      className="h-11 w-11 rounded-xl text-destructive hover:text-destructive"
                       onClick={() => setDeleteTarget(rule)}
                       aria-label={`Hapus ${rule.categoryName}`}
                     >

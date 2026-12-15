@@ -228,7 +228,7 @@ export function CategoriesClient({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-xl"
+                      className="h-11 w-11 rounded-xl"
                       onClick={() => openEdit(cat)}
                       aria-label={`Ubah ${cat.name}`}
                     >
@@ -239,7 +239,7 @@ export function CategoriesClient({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-10 w-10 rounded-xl"
+                    className="h-11 w-11 rounded-xl"
                     onClick={() => handleToggleArchive(cat)}
                     aria-label={
                       cat.archived ? `Pulihkan ${cat.name}` : `Arsipkan ${cat.name}`
@@ -257,7 +257,7 @@ export function CategoriesClient({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-xl text-destructive hover:text-destructive"
+                      className="h-11 w-11 rounded-xl text-destructive hover:text-destructive"
                       onClick={() => setDeleteTarget(cat)}
                       aria-label={`Hapus ${cat.name}`}
                       title="Hapus permanen"

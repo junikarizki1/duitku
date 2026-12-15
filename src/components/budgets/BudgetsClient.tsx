@@ -248,7 +248,7 @@ export function BudgetsClient({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-10 w-10 rounded-xl"
+                        className="h-11 w-11 rounded-xl"
                         onClick={() => openEdit(b)}
                         aria-label={`Ubah anggaran ${b.categoryName}`}
                       >
@@ -258,7 +258,7 @@ export function BudgetsClient({
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="h-10 w-10 rounded-xl text-destructive hover:text-destructive"
+                        className="h-11 w-11 rounded-xl text-destructive hover:text-destructive"
                         onClick={() => setDeleteTarget(b)}
                         aria-label={`Hapus anggaran ${b.categoryName}`}
                       >

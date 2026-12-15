@@ -125,8 +125,9 @@ export function ReportsClient({ initialReport }: { initialReport: ReportData }) 
               className="flex flex-wrap items-end gap-3"
             >
               <div className="flex-1 min-w-36 space-y-1">
-                <label className="text-xs text-muted-foreground">Dari Tanggal</label>
+                <label htmlFor="custom-start-date" className="text-xs text-muted-foreground">Dari Tanggal</label>
                 <Input
+                  id="custom-start-date"
                   type="date"
                   value={customStart}
                   onChange={(e) => setCustomStart(e.target.value)}
@@ -134,8 +135,9 @@ export function ReportsClient({ initialReport }: { initialReport: ReportData }) 
                 />
               </div>
               <div className="flex-1 min-w-36 space-y-1">
-                <label className="text-xs text-muted-foreground">Sampai Tanggal</label>
+                <label htmlFor="custom-end-date" className="text-xs text-muted-foreground">Sampai Tanggal</label>
                 <Input
+                  id="custom-end-date"
                   type="date"
                   value={customEnd}
                   onChange={(e) => setCustomEnd(e.target.value)}

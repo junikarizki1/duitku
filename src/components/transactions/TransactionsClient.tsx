@@ -383,10 +383,11 @@ export function TransactionsClient({
             </Select>
 
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">
+              <label htmlFor="filter-month" className="block text-xs text-muted-foreground mb-1">
                 Bulan
               </label>
               <Input
+                id="filter-month"
                 type="month"
                 aria-label="Filter bulan"
                 value={month}
@@ -402,10 +403,11 @@ export function TransactionsClient({
             </div>
 
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">
+              <label htmlFor="filter-start-date" className="block text-xs text-muted-foreground mb-1">
                 Dari Tanggal
               </label>
               <Input
+                id="filter-start-date"
                 type="date"
                 aria-label="Dari tanggal"
                 value={startDate}
@@ -418,10 +420,11 @@ export function TransactionsClient({
             </div>
 
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">
+              <label htmlFor="filter-end-date" className="block text-xs text-muted-foreground mb-1">
                 Sampai Tanggal
               </label>
               <Input
+                id="filter-end-date"
                 type="date"
                 aria-label="Sampai tanggal"
                 value={endDate}
@@ -624,7 +627,7 @@ export function TransactionsClient({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-10 w-10 rounded-xl"
+                            className="h-11 w-11 rounded-xl"
                             onClick={() => openQuickAdd(tx)}
                             aria-label={`Ubah transaksi ${title}`}
                           >
@@ -635,7 +638,7 @@ export function TransactionsClient({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-10 w-10 rounded-xl text-destructive hover:text-destructive"
+                            className="h-11 w-11 rounded-xl text-destructive hover:text-destructive"
                             onClick={() => handleDelete(tx)}
                             aria-label={`Hapus transaksi ${title}`}
                           >
