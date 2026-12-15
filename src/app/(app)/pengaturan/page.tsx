@@ -1,14 +1,14 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Metadata } from 'next';
+import { SettingsClient } from '@/components/settings/SettingsClient';
+import { requirePageUser } from '@/lib/auth-helpers';
 
-export default function PengaturanPage() {
-  return (
-    <Card className="rounded-2xl shadow-sm">
-      <CardHeader>
-        <CardTitle>Pengaturan</CardTitle>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Pengaturan akun dan ekspor data akan diimplementasikan pada Fase 4.
-      </CardContent>
-    </Card>
-  );
+export const metadata: Metadata = {
+  title: 'Pengaturan',
+};
+
+export const dynamic = 'force-dynamic';
+
+export default async function PengaturanPage() {
+  const user = await requirePageUser();
+  return <SettingsClient initialName={user.name} email={user.email} />;
 }

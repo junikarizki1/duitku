@@ -1,14 +1,19 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Metadata } from 'next';
+import { BudgetsClient } from '@/components/budgets/BudgetsClient';
+import { requirePageUser } from '@/lib/auth-helpers';
+import { listBudgetsWithProgress } from '@/lib/data/budgets';
+import { getJakartaCurrentMonth } from '@/lib/date';
 
-export default function AnggaranPage() {
-  return (
-    <Card className="rounded-2xl shadow-sm">
-      <CardHeader>
-        <CardTitle>Anggaran</CardTitle>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Pengelolaan anggaran bulanan akan diimplementasikan pada Fase 4.
-      </CardContent>
-    </Card>
-  );
+export const metadata: Metadata = {
+  title: 'Anggaran',
+};
+
+export const dynamic = 'force-dynamic';
+
+export default async function AnggaranPage() {
+  const user = await requirePageUser();
+  const month = getJakartaCurrentMonth();
+  const initialBudgets = await listBudgetsWithProgress(user.id, month);
+
+  return <BudgetsClient month={month} initialBudgets={initialBudgets} />;
 }
