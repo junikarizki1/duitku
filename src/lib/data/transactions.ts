@@ -90,7 +90,7 @@ function buildFilterConditions(userId: string, filters: TransactionFilters): SQL
   return conditions;
 }
 
-async function hydrateTransactionRows(
+export async function hydrateTransactionRows(
   userId: string,
   rows: Array<typeof transactions.$inferSelect>
 ): Promise<TransactionListItem[]> {

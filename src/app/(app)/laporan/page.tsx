@@ -1,14 +1,17 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { Metadata } from 'next';
+import { ReportsClient } from '@/components/reports/ReportsClient';
+import { requirePageUser } from '@/lib/auth-helpers';
+import { getReportData } from '@/lib/data/reports';
 
-export default function LaporanPage() {
-  return (
-    <Card className="rounded-2xl shadow-sm">
-      <CardHeader>
-        <CardTitle>Laporan</CardTitle>
-      </CardHeader>
-      <CardContent className="text-sm text-muted-foreground">
-        Grafik dan rincian laporan akan diimplementasikan pada Fase 3.
-      </CardContent>
-    </Card>
-  );
+export const metadata: Metadata = {
+  title: 'Laporan',
+};
+
+export const dynamic = 'force-dynamic';
+
+export default async function LaporanPage() {
+  const user = await requirePageUser();
+  const initialReport = await getReportData(user.id, { preset: 'this_month' });
+
+  return <ReportsClient initialReport={initialReport} />;
 }
