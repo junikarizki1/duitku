@@ -124,9 +124,32 @@ export class InvalidBudgetCategoryError extends Error {
   }
 }
 
+export interface RawBudgetItem {
+  id: string;
+  categoryId: string;
+  amount: number;
+  createdAt: string;
+}
+
+export async function listRawBudgetsForSync(
+  userId: string
+): Promise<RawBudgetItem[]> {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(budgets)
+    .where(eq(budgets.userId, userId));
+  return rows.map((r) => ({
+    id: r.id,
+    categoryId: r.categoryId,
+    amount: toInt(r.amount),
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
 export async function upsertBudget(
   userId: string,
-  input: { categoryId: string; amount: number }
+  input: { id?: string; categoryId: string; amount: number }
 ) {
   const db = getDb();
 
@@ -162,9 +185,21 @@ export async function upsertBudget(
     return updated;
   }
 
+  if (input.id) {
+    const [existingById] = await db
+      .select({ id: budgets.id, userId: budgets.userId })
+      .from(budgets)
+      .where(eq(budgets.id, input.id))
+      .limit(1);
+    if (existingById && existingById.userId !== userId) {
+      throw new InvalidBudgetCategoryError('ID anggaran tidak tersedia.');
+    }
+  }
+
   const [created] = await db
     .insert(budgets)
     .values({
+      ...(input.id ? { id: input.id } : {}),
       userId,
       categoryId: input.categoryId,
       amount: Math.trunc(input.amount),

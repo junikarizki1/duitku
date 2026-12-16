@@ -141,6 +141,7 @@ async function assertRecurringReferences(
 export async function createRecurringRule(
   userId: string,
   input: {
+    id?: string;
     accountId: string;
     categoryId: string;
     type: 'income' | 'expense';
@@ -154,6 +155,22 @@ export async function createRecurringRule(
   }
 ): Promise<RecurringRuleItem> {
   const db = getDb();
+
+  if (input.id) {
+    const [existing] = await db
+      .select()
+      .from(recurringRules)
+      .where(eq(recurringRules.id, input.id))
+      .limit(1);
+    if (existing) {
+      if (existing.userId !== userId) {
+        throw new InvalidRecurringRelationError('ID jadwal berulang tidak tersedia.');
+      }
+      const [hydrated] = await hydrateRules(userId, [existing]);
+      return hydrated;
+    }
+  }
+
   await assertRecurringReferences(
     userId,
     input.accountId,
@@ -180,6 +197,7 @@ export async function createRecurringRule(
   const [created] = await db
     .insert(recurringRules)
     .values({
+      ...(input.id ? { id: input.id } : {}),
       userId,
       accountId: input.accountId,
       categoryId: input.categoryId,

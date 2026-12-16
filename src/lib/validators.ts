@@ -64,6 +64,7 @@ export const accountTypeSchema = z.enum(['cash', 'bank', 'ewallet', 'other'], {
 });
 
 export const createAccountSchema = z.object({
+  id: uuidSchema.optional(),
   name: z
     .string()
     .trim()
@@ -95,6 +96,7 @@ export const categoryTypeSchema = z.enum(['income', 'expense'], {
 });
 
 export const createCategorySchema = z.object({
+  id: uuidSchema.optional(),
   name: z
     .string()
     .trim()
@@ -142,6 +144,7 @@ export const transactionTypeSchema = z.enum(['income', 'expense', 'transfer'], {
 });
 
 const baseTransactionFields = {
+  id: uuidSchema.optional(),
   accountId: uuidSchema,
   type: transactionTypeSchema,
   amount: positiveIntAmount,
@@ -194,12 +197,14 @@ export const transactionSchema = z
   });
 
 export const upsertBudgetSchema = z.object({
+  id: uuidSchema.optional(),
   categoryId: uuidSchema,
   amount: positiveIntAmount,
 });
 
 export const recurringRuleSchema = z
   .object({
+    id: uuidSchema.optional(),
     accountId: uuidSchema,
     categoryId: uuidSchema,
     type: categoryTypeSchema,
@@ -275,4 +280,17 @@ export const deleteAllTransactionsSchema = z.object({
 
 export const deleteUserAccountSchema = z.object({
   password: z.string().min(1, 'Kata sandi wajib diisi untuk menghapus akun.'),
+});
+
+export const syncOperationSchema = z.object({
+  opId: uuidSchema,
+  entity: z.enum(['transaction', 'account', 'category', 'budget', 'recurring']),
+  action: z.enum(['create', 'update', 'delete', 'upsert']),
+  targetId: uuidSchema,
+  payload: z.record(z.string(), z.unknown()).default({}),
+  createdAt: z.string().optional(),
+});
+
+export const syncBatchSchema = z.object({
+  operations: z.array(syncOperationSchema).max(500),
 });

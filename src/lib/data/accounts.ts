@@ -140,9 +140,25 @@ export async function getAccountById(userId: string, accountId: string) {
 
 export async function createAccount(
   userId: string,
-  input: { name: string; type: AccountType; initialBalance: number }
+  input: { id?: string; name: string; type: AccountType; initialBalance: number }
 ): Promise<AccountWithBalance> {
   const db = getDb();
+
+  if (input.id) {
+    const [existing] = await db
+      .select()
+      .from(accounts)
+      .where(eq(accounts.id, input.id))
+      .limit(1);
+    if (existing) {
+      if (existing.userId !== userId) {
+        throw new Error('ID dompet tidak tersedia.');
+      }
+      const all = await listAccountsWithBalance(userId, { includeArchived: true });
+      const found = all.find((a) => a.id === existing.id);
+      if (found) return found;
+    }
+  }
 
   const [maxOrderRow] = await db
     .select({ maxOrder: sql<string>`coalesce(max(${accounts.sortOrder}), -1)` })
@@ -154,6 +170,7 @@ export async function createAccount(
   const [created] = await db
     .insert(accounts)
     .values({
+      ...(input.id ? { id: input.id } : {}),
       userId,
       name: input.name.trim(),
       type: input.type,

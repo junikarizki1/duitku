@@ -300,6 +300,22 @@ export async function createTransaction(
   }
 ): Promise<TransactionListItem> {
   const db = getDb();
+
+  if (input.id) {
+    const [existing] = await db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, input.id))
+      .limit(1);
+    if (existing) {
+      if (existing.userId !== userId) {
+        throw new InvalidRelationError('ID transaksi tidak tersedia.');
+      }
+      const [hydrated] = await hydrateTransactionRows(userId, [existing]);
+      return hydrated;
+    }
+  }
+
   await assertUserReferences(userId, input);
 
   const [created] = await db

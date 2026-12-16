@@ -32,9 +32,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { TransactionListItem, TransactionType } from '@/lib/data/transactions';
+import { buildCsv } from '@/lib/csv';
 import { formatTanggalGrup } from '@/lib/date';
 import { getCategoryIcon } from '@/lib/icons';
 import { formatRupiah, formatRupiahSigned } from '@/lib/money';
+import { computeLocalTransactions } from '@/lib/offline/compute';
+import { isBrowserOnline } from '@/lib/offline/sync-engine';
 import { cn } from '@/lib/utils';
 
 interface TransactionsClientProps {
@@ -51,8 +54,17 @@ export function TransactionsClient({
   initialTotals,
 }: TransactionsClientProps) {
   const router = useRouter();
-  const { accounts, categories, today, openQuickAdd, notifyDataChanged } =
-    useAppContext();
+  const {
+    accounts,
+    categories,
+    today,
+    openQuickAdd,
+    snapshot,
+    snapshotVersion,
+    isOnline,
+    pendingCount,
+    executeMutation,
+  } = useAppContext();
 
   const [items, setItems] = useState<TransactionListItem[]>(initialItems);
   const [totalCount, setTotalCount] = useState(initialTotalCount);
@@ -101,11 +113,40 @@ export function TransactionsClient({
     [debouncedSearch, month, startDate, endDate, accountId, categoryId, type]
   );
 
+  const buildLocalFilters = useCallback(
+    (pageNum = 1, limit = 30) => ({
+      search: debouncedSearch.trim() || undefined,
+      month: month || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      accountId: accountId !== 'all' ? accountId : undefined,
+      categoryId: categoryId !== 'all' ? categoryId : undefined,
+      type: type !== 'all' ? type : undefined,
+      page: pageNum,
+      limit,
+    }),
+    [debouncedSearch, month, startDate, endDate, accountId, categoryId, type]
+  );
+
   const fetchTransactions = useCallback(
     async (pageNum = 1, append = false) => {
+      setFetchError(null);
+
+      if ((!isOnline || !isBrowserOnline() || pendingCount > 0) && snapshot) {
+        const localData = computeLocalTransactions(
+          snapshot.transactions,
+          buildLocalFilters(pageNum, 30)
+        );
+        setItems((prev) => (append ? [...prev, ...localData.items] : localData.items));
+        setTotalCount(localData.totalCount);
+        setHasMore(localData.hasMore);
+        setTotals(localData.totals);
+        setPage(pageNum);
+        return;
+      }
+
       if (append) setLoadingMore(true);
       else setLoading(true);
-      setFetchError(null);
 
       try {
         const qs = buildQueryString(pageNum, true);
@@ -126,14 +167,41 @@ export function TransactionsClient({
         setTotals(data.totals);
         setPage(pageNum);
       } catch {
-        setFetchError('Gagal memuat daftar transaksi.');
+        if (snapshot) {
+          const localData = computeLocalTransactions(
+            snapshot.transactions,
+            buildLocalFilters(pageNum, 30)
+          );
+          setItems((prev) => (append ? [...prev, ...localData.items] : localData.items));
+          setTotalCount(localData.totalCount);
+          setHasMore(localData.hasMore);
+          setTotals(localData.totals);
+          setPage(pageNum);
+        } else {
+          setFetchError('Gagal memuat daftar transaksi.');
+        }
       } finally {
         setLoading(false);
         setLoadingMore(false);
       }
     },
-    [buildQueryString]
+    [buildQueryString, buildLocalFilters, isOnline, pendingCount, snapshot]
   );
+
+  useEffect(() => {
+    if (snapshotVersion === 0 || !snapshot) return;
+    if (!isOnline || !isBrowserOnline() || pendingCount > 0) {
+      const localData = computeLocalTransactions(
+        snapshot.transactions,
+        buildLocalFilters(1, 30)
+      );
+      setItems(localData.items);
+      setTotalCount(localData.totalCount);
+      setHasMore(localData.hasMore);
+      setTotals(localData.totals);
+      setPage(1);
+    }
+  }, [snapshotVersion, snapshot, isOnline, pendingCount, buildLocalFilters]);
 
   useEffect(() => {
     if (isFirstRender.current) {
@@ -167,34 +235,42 @@ export function TransactionsClient({
   }, [fetchTransactions]);
 
   const handleRestore = async (deletedTx: TransactionListItem) => {
-    try {
-      const res = await fetch('/api/transactions/restore', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: deletedTx.id,
-          accountId: deletedTx.accountId,
-          type: deletedTx.type,
-          amount: deletedTx.amount,
-          categoryId: deletedTx.categoryId,
-          transferAccountId: deletedTx.transferAccountId,
-          note: deletedTx.note,
-          occurredOn: deletedTx.occurredOn,
-          recurringRuleId: deletedTx.recurringRuleId,
+    const payload = {
+      id: deletedTx.id,
+      accountId: deletedTx.accountId,
+      type: deletedTx.type,
+      amount: deletedTx.amount,
+      categoryId: deletedTx.categoryId,
+      transferAccountId: deletedTx.transferAccountId,
+      note: deletedTx.note,
+      occurredOn: deletedTx.occurredOn,
+      recurringRuleId: deletedTx.recurringRuleId,
+    };
+
+    const result = await executeMutation({
+      entity: 'transaction',
+      action: 'create',
+      targetId: deletedTx.id,
+      payload,
+      optimisticTx: deletedTx,
+      txAction: 'create',
+      onlineRequest: () =>
+        fetch('/api/transactions/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
         }),
-      });
+    });
 
-      if (!res.ok) {
-        toast.error('Gagal mengembalikan transaksi.');
-        return;
-      }
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal mengembalikan transaksi.');
+      return;
+    }
 
-      toast.success('Transaksi dikembalikan');
-      notifyDataChanged();
-      await fetchTransactions(1, false);
+    toast.success('Transaksi dikembalikan');
+    await fetchTransactions(1, false);
+    if (!result.offline) {
       router.refresh();
-    } catch {
-      toast.error('Kendala jaringan saat mengembalikan transaksi.');
     }
   };
 
@@ -214,30 +290,39 @@ export function TransactionsClient({
       return { income, expense, net: income - expense };
     });
 
-    try {
-      const res = await fetch(`/api/transactions/${tx.id}`, {
-        method: 'DELETE',
-      });
-      if (!res.ok) {
-        throw new Error('Gagal menghapus');
-      }
+    const result = await executeMutation({
+      entity: 'transaction',
+      action: 'delete',
+      targetId: tx.id,
+      payload: {},
+      optimisticTx: tx,
+      txAction: 'delete',
+      onlineRequest: () =>
+        fetch(`/api/transactions/${tx.id}`, {
+          method: 'DELETE',
+        }),
+    });
 
-      router.refresh();
-      toast('Transaksi dihapus', {
-        action: {
-          label: 'Urungkan',
-          onClick: () => {
-            void handleRestore(tx);
-          },
-        },
-        duration: 6000,
-      });
-    } catch {
+    if (!result.ok) {
       setItems(prevItems);
       setTotalCount(prevTotalCount);
       setTotals(prevTotals);
-      toast.error('Gagal menghapus transaksi.');
+      toast.error(result.error ?? 'Gagal menghapus transaksi.');
+      return;
     }
+
+    if (!result.offline) {
+      router.refresh();
+    }
+    toast('Transaksi dihapus', {
+      action: {
+        label: 'Urungkan',
+        onClick: () => {
+          void handleRestore(tx);
+        },
+      },
+      duration: 6000,
+    });
   };
 
   const resetFilters = () => {
@@ -290,6 +375,45 @@ export function TransactionsClient({
 
   const exportUrl = `/api/transactions/export?${buildQueryString(1, false)}`;
 
+  const handleExportCsv = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (isOnline && isBrowserOnline() && pendingCount === 0) {
+      return;
+    }
+    if (!snapshot) return;
+
+    e.preventDefault();
+    const { items: exportRows } = computeLocalTransactions(
+      snapshot.transactions,
+      buildLocalFilters(1, 10_000)
+    );
+    const typeLabels: Record<TransactionType, string> = {
+      income: 'Pemasukan',
+      expense: 'Pengeluaran',
+      transfer: 'Transfer',
+    };
+    const csv = buildCsv(
+      ['Tanggal', 'Tipe', 'Dompet', 'Dompet Tujuan', 'Kategori', 'Jumlah (Rp)', 'Catatan'],
+      exportRows.map((row) => [
+        row.occurredOn,
+        typeLabels[row.type],
+        row.accountName,
+        row.transferAccountName ?? '',
+        row.categoryName ?? '',
+        row.amount,
+        row.note ?? '',
+      ])
+    );
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `duitku-transaksi-${today}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -302,7 +426,7 @@ export function TransactionsClient({
 
         <div className="flex items-center gap-2">
           <Button asChild variant="outline" className="h-11 rounded-xl gap-2">
-            <a href={exportUrl} download>
+            <a href={exportUrl} download onClick={handleExportCsv}>
               <Download className="h-4 w-4" />
               <span>Ekspor CSV</span>
             </a>

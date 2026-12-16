@@ -30,6 +30,9 @@ export default async function ProtectedAppLayout({
 
   return (
     <AppProvider
+      userId={user.id}
+      userName={user.name}
+      userEmail={user.email}
       initialAccounts={accounts}
       initialCategories={categories}
       initialLastAccountId={lastAccountId}

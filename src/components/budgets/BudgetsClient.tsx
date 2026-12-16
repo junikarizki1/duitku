@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAppContext } from '@/components/AppContext';
 import {
@@ -51,6 +51,8 @@ import {
   formatThousandDots,
   parseRupiahInput,
 } from '@/lib/money';
+import { computeLocalBudgets } from '@/lib/offline/compute';
+import { generateUuid, isBrowserOnline } from '@/lib/offline/sync-engine';
 import { cn } from '@/lib/utils';
 
 export function BudgetsClient({
@@ -61,7 +63,14 @@ export function BudgetsClient({
   initialBudgets: BudgetProgressItem[];
 }) {
   const router = useRouter();
-  const { categories } = useAppContext();
+  const {
+    categories,
+    snapshot,
+    snapshotVersion,
+    isOnline,
+    pendingCount,
+    executeMutation,
+  } = useAppContext();
   const [budgets, setBudgets] = useState<BudgetProgressItem[]>(initialBudgets);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BudgetProgressItem | null>(null);
@@ -82,7 +91,18 @@ export function BudgetsClient({
     return expenseCategories.filter((c) => !usedIds.has(c.id));
   }, [budgets, expenseCategories]);
 
-  const reloadBudgets = async () => {
+  useEffect(() => {
+    if (snapshotVersion === 0 || !snapshot) return;
+    if (!isOnline || !isBrowserOnline() || pendingCount > 0 || snapshot.syncedAt) {
+      setBudgets(computeLocalBudgets(snapshot, month));
+    }
+  }, [snapshotVersion, snapshot, month, isOnline, pendingCount]);
+
+  const reloadBudgets = async (offline: boolean) => {
+    if (offline || !isOnline || !isBrowserOnline() || pendingCount > 0) {
+      if (snapshot) setBudgets(computeLocalBudgets(snapshot, month));
+      return;
+    }
     const res = await fetch(`/api/budgets?month=${encodeURIComponent(month)}`);
     if (res.ok) {
       const data = (await res.json()) as { budgets: BudgetProgressItem[] };
@@ -124,25 +144,43 @@ export function BudgetsClient({
 
     setSaving(true);
     try {
-      const res = await fetch('/api/budgets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          categoryId,
-          amount: parsedAmount,
-        }),
+      const existingBudget = budgets.find((b) => b.categoryId === categoryId);
+      const targetId = editing?.id ?? existingBudget?.id ?? generateUuid();
+      const payload = {
+        id: targetId,
+        categoryId,
+        amount: parsedAmount,
+      };
+
+      const result = await executeMutation({
+        entity: 'budget',
+        action: 'upsert',
+        targetId,
+        payload,
+        onlineRequest: () =>
+          fetch('/api/budgets', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setFormError(data.error ?? 'Gagal menyimpan anggaran.');
+
+      if (!result.ok) {
+        setFormError(result.error ?? 'Gagal menyimpan anggaran.');
         return;
       }
 
       setDialogOpen(false);
-      toast.success(editing ? 'Anggaran diperbarui' : 'Anggaran ditambahkan');
-      await reloadBudgets();
-    } catch {
-      setFormError('Kendala jaringan. Silakan coba lagi.');
+      toast.success(
+        result.offline
+          ? editing
+            ? 'Anggaran diperbarui offline'
+            : 'Anggaran ditambahkan offline'
+          : editing
+          ? 'Anggaran diperbarui'
+          : 'Anggaran ditambahkan'
+      );
+      await reloadBudgets(result.offline);
     } finally {
       setSaving(false);
     }
@@ -150,20 +188,25 @@ export function BudgetsClient({
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    try {
-      const res = await fetch(`/api/budgets/${deleteTarget.id}`, {
-        method: 'DELETE',
-      });
-      if (!res.ok) {
-        toast.error('Gagal menghapus anggaran.');
-        return;
-      }
-      setDeleteTarget(null);
-      toast.success('Anggaran dihapus');
-      await reloadBudgets();
-    } catch {
-      toast.error('Kendala jaringan. Silakan coba lagi.');
+    const target = deleteTarget;
+    const result = await executeMutation({
+      entity: 'budget',
+      action: 'delete',
+      targetId: target.id,
+      payload: {},
+      onlineRequest: () =>
+        fetch(`/api/budgets/${target.id}`, {
+          method: 'DELETE',
+        }),
+    });
+
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal menghapus anggaran.');
+      return;
     }
+    setDeleteTarget(null);
+    toast.success('Anggaran dihapus');
+    await reloadBudgets(result.offline);
   };
 
   return (

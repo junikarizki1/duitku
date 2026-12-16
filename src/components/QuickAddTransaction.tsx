@@ -38,6 +38,7 @@ import {
 import type { TransactionListItem, TransactionType } from '@/lib/data/transactions';
 import { getCategoryIcon } from '@/lib/icons';
 import { formatThousandDots, parseRupiahInput } from '@/lib/money';
+import { generateUuid } from '@/lib/offline/sync-engine';
 import { cn } from '@/lib/utils';
 
 const LAST_ACCOUNT_STORAGE_KEY = 'duitku:lastAccountId';
@@ -69,7 +70,7 @@ export function QuickAddTransaction() {
     editingTransaction,
     closeQuickAdd,
     setLastAccountId,
-    notifyDataChanged,
+    executeMutation,
   } = useAppContext();
 
   const activeAccounts = useMemo(
@@ -89,15 +90,29 @@ export function QuickAddTransaction() {
   const [submitting, setSubmitting] = useState(false);
 
   const amountRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
+  const prevEditingIdRef = useRef<string | null>(null);
 
   const filteredCategories = useMemo(() => {
     if (type === 'transfer') return [];
     return categories.filter((c) => !c.archived && c.type === type);
   }, [categories, type]);
 
-  // Initialize form whenever modal opens
+  // Initialize form only when modal opens or editing target changes
   useEffect(() => {
-    if (!quickAddOpen) return;
+    if (!quickAddOpen) {
+      wasOpenRef.current = false;
+      prevEditingIdRef.current = null;
+      return;
+    }
+
+    const editingId = editingTransaction?.id ?? null;
+    if (wasOpenRef.current && prevEditingIdRef.current === editingId) {
+      return;
+    }
+    wasOpenRef.current = true;
+    prevEditingIdRef.current = editingId;
+
     setError(null);
 
     if (editingTransaction) {
@@ -218,7 +233,10 @@ export function QuickAddTransaction() {
       return;
     }
 
+    const txId = editingTransaction?.id ?? generateUuid();
+
     const payload = {
+      id: txId,
       accountId,
       type,
       amount: parsedAmount,
@@ -233,7 +251,7 @@ export function QuickAddTransaction() {
     const selectedCat = categories.find((c) => c.id === categoryId);
 
     const optimisticItem: TransactionListItem = {
-      id: editingTransaction?.id ?? `optimistic-${Date.now()}`,
+      id: txId,
       userId: editingTransaction?.userId ?? '',
       accountId,
       accountName: selectedAccount?.name ?? 'Dompet',
@@ -260,19 +278,23 @@ export function QuickAddTransaction() {
         : '/api/transactions';
       const method = editingTransaction ? 'PATCH' : 'POST';
 
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      const result = await executeMutation({
+        entity: 'transaction',
+        action: editingTransaction ? 'update' : 'create',
+        targetId: txId,
+        payload,
+        optimisticTx: optimisticItem,
+        txAction: editingTransaction ? 'update' : 'create',
+        onlineRequest: () =>
+          fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }),
       });
 
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        transaction?: TransactionListItem;
-      };
-
-      if (!res.ok) {
-        setError(data.error ?? 'Gagal menyimpan transaksi.');
+      if (!result.ok) {
+        setError(result.error ?? 'Gagal menyimpan transaksi.');
         return;
       }
 
@@ -282,14 +304,16 @@ export function QuickAddTransaction() {
       setLastAccountId(accountId);
 
       closeQuickAdd();
-      toast.success(editingTransaction ? 'Transaksi diperbarui' : 'Tersimpan');
-      notifyDataChanged(
-        data.transaction ?? optimisticItem,
-        editingTransaction ? 'update' : 'create'
-      );
-      router.refresh();
-    } catch {
-      setError('Kendala jaringan. Silakan coba lagi.');
+      if (result.offline) {
+        toast.success(
+          editingTransaction
+            ? 'Perubahan disimpan offline'
+            : 'Tersimpan offline — sinkron otomatis saat online'
+        );
+      } else {
+        toast.success(editingTransaction ? 'Transaksi diperbarui' : 'Tersimpan');
+        router.refresh();
+      }
     } finally {
       setSubmitting(false);
     }

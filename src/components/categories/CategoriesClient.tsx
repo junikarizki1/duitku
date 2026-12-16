@@ -9,7 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAppContext } from '@/components/AppContext';
 import {
@@ -42,6 +42,7 @@ import {
   CATEGORY_ICONS,
   getCategoryIcon,
 } from '@/lib/icons';
+import { generateUuid, isBrowserOnline } from '@/lib/offline/sync-engine';
 import { cn } from '@/lib/utils';
 
 export function CategoriesClient({
@@ -50,7 +51,14 @@ export function CategoriesClient({
   initialCategories: CategoryItem[];
 }) {
   const router = useRouter();
-  const { setCategories: setContextCategories } = useAppContext();
+  const {
+    categories: contextCategories,
+    setCategories: setContextCategories,
+    executeMutation,
+    isOnline,
+    pendingCount,
+    snapshotVersion,
+  } = useAppContext();
   const [items, setItems] = useState<CategoryItem[]>(initialCategories);
   const [activeTab, setActiveTab] = useState<CategoryType>('expense');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -74,7 +82,16 @@ export function CategoriesClient({
     [items, activeTab]
   );
 
-  const syncCategories = async () => {
+  useEffect(() => {
+    if (snapshotVersion > 0) {
+      setItems(contextCategories);
+    }
+  }, [snapshotVersion, contextCategories]);
+
+  const syncCategories = async (offline: boolean) => {
+    if (offline || !isOnline || !isBrowserOnline() || pendingCount > 0) {
+      return;
+    }
     const res = await fetch('/api/categories?includeArchived=true');
     if (res.ok) {
       const data = (await res.json()) as { categories: CategoryItem[] };
@@ -116,68 +133,98 @@ export function CategoriesClient({
 
     setSaving(true);
     try {
+      const targetId = editing ? editing.id : generateUuid();
       const url = editing ? `/api/categories/${editing.id}` : '/api/categories';
       const method = editing ? 'PATCH' : 'POST';
       const payload = editing
         ? { name: trimmed, icon, color }
-        : { name: trimmed, type, icon, color };
+        : { id: targetId, name: trimmed, type, icon, color };
 
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      const result = await executeMutation({
+        entity: 'category',
+        action: editing ? 'update' : 'create',
+        targetId,
+        payload,
+        onlineRequest: () =>
+          fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setFormError(data.error ?? 'Gagal menyimpan kategori.');
+
+      if (!result.ok) {
+        setFormError(result.error ?? 'Gagal menyimpan kategori.');
         return;
       }
 
       setDialogOpen(false);
-      toast.success(editing ? 'Kategori diperbarui' : 'Kategori ditambahkan');
-      await syncCategories();
-    } catch {
-      setFormError('Kendala jaringan. Silakan coba lagi.');
+      toast.success(
+        result.offline
+          ? editing
+            ? 'Perubahan kategori disimpan offline'
+            : 'Kategori ditambahkan offline'
+          : editing
+          ? 'Kategori diperbarui'
+          : 'Kategori ditambahkan'
+      );
+      await syncCategories(result.offline);
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleArchive = async (cat: CategoryItem) => {
-    try {
-      const res = await fetch(`/api/categories/${cat.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ archived: !cat.archived }),
-      });
-      if (!res.ok) {
-        toast.error('Gagal mengubah status arsip kategori.');
-        return;
-      }
-      toast.success(cat.archived ? 'Kategori dipulihkan' : 'Kategori diarsipkan');
-      await syncCategories();
-    } catch {
-      toast.error('Kendala jaringan. Silakan coba lagi.');
+    const result = await executeMutation({
+      entity: 'category',
+      action: 'update',
+      targetId: cat.id,
+      payload: { archived: !cat.archived },
+      onlineRequest: () =>
+        fetch(`/api/categories/${cat.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ archived: !cat.archived }),
+        }),
+    });
+
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal mengubah status arsip kategori.');
+      return;
     }
+    toast.success(cat.archived ? 'Kategori dipulihkan' : 'Kategori diarsipkan');
+    await syncCategories(result.offline);
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    try {
-      const res = await fetch(`/api/categories/${deleteTarget.id}`, {
-        method: 'DELETE',
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        toast.error(data.error ?? 'Gagal menghapus kategori.');
-        return;
-      }
+    const target = deleteTarget;
+    if (target.usageCount > 0) {
+      toast.error(
+        'Kategori yang sudah digunakan tidak dapat dihapus permanen. Gunakan arsip sebagai gantinya.'
+      );
       setDeleteTarget(null);
-      toast.success('Kategori dihapus');
-      await syncCategories();
-    } catch {
-      toast.error('Kendala jaringan. Silakan coba lagi.');
+      return;
     }
+
+    const result = await executeMutation({
+      entity: 'category',
+      action: 'delete',
+      targetId: target.id,
+      payload: {},
+      onlineRequest: () =>
+        fetch(`/api/categories/${target.id}`, {
+          method: 'DELETE',
+        }),
+    });
+
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal menghapus kategori.');
+      return;
+    }
+    setDeleteTarget(null);
+    toast.success('Kategori dihapus');
+    await syncCategories(result.offline);
   };
 
   const renderCategoryList = (list: CategoryItem[], isArchivedSection = false) => {

@@ -120,10 +120,26 @@ export async function getCategoryById(userId: string, categoryId: string) {
 
 export async function createCategory(
   userId: string,
-  input: { name: string; type: CategoryType; icon: string; color: string }
+  input: { id?: string; name: string; type: CategoryType; icon: string; color: string }
 ): Promise<CategoryItem> {
   const db = getDb();
   const trimmedName = input.name.trim();
+
+  if (input.id) {
+    const [existingById] = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.id, input.id))
+      .limit(1);
+    if (existingById) {
+      if (existingById.userId !== userId) {
+        throw new Error('ID kategori tidak tersedia.');
+      }
+      const all = await listCategories(userId, { includeArchived: true });
+      const found = all.find((c) => c.id === existingById.id);
+      if (found) return found;
+    }
+  }
 
   const [duplicate] = await db
     .select({ id: categories.id })
@@ -145,6 +161,7 @@ export async function createCategory(
     const [created] = await db
       .insert(categories)
       .values({
+        ...(input.id ? { id: input.id } : {}),
         userId,
         name: trimmedName,
         type: input.type,

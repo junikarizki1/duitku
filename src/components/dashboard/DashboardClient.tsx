@@ -33,6 +33,8 @@ import {
   formatRupiahShort,
   formatRupiahSigned,
 } from '@/lib/money';
+import { computeLocalDashboard } from '@/lib/offline/compute';
+import { isBrowserOnline } from '@/lib/offline/sync-engine';
 import { cn } from '@/lib/utils';
 
 function DeltaBadge({
@@ -66,25 +68,48 @@ export function DashboardClient({
   userName: string;
   initialData: DashboardData;
 }) {
-  const { openQuickAdd } = useAppContext();
+  const { openQuickAdd, snapshot, snapshotVersion, isOnline, pendingCount } =
+    useAppContext();
   const [data, setData] = useState<DashboardData>(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadMonth = useCallback(async (targetMonth: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/dashboard?month=${encodeURIComponent(targetMonth)}`);
-      if (!res.ok) throw new Error('Gagal memuat');
-      const next = (await res.json()) as DashboardData;
-      setData(next);
-    } catch {
-      setError('Gagal memuat ringkasan bulan ini.');
-    } finally {
-      setLoading(false);
+  const loadMonth = useCallback(
+    async (targetMonth: string) => {
+      setError(null);
+
+      if ((!isOnline || !isBrowserOnline() || pendingCount > 0) && snapshot) {
+        setData(computeLocalDashboard(snapshot, targetMonth));
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const res = await fetch(
+          `/api/dashboard?month=${encodeURIComponent(targetMonth)}`
+        );
+        if (!res.ok) throw new Error('Gagal memuat');
+        const next = (await res.json()) as DashboardData;
+        setData(next);
+      } catch {
+        if (snapshot) {
+          setData(computeLocalDashboard(snapshot, targetMonth));
+        } else {
+          setError('Gagal memuat ringkasan bulan ini.');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [isOnline, pendingCount, snapshot]
+  );
+
+  useEffect(() => {
+    if (snapshotVersion === 0 || !snapshot) return;
+    if (!isOnline || !isBrowserOnline() || pendingCount > 0 || snapshot.syncedAt) {
+      setData(computeLocalDashboard(snapshot, data.month));
     }
-  }, []);
+  }, [snapshotVersion, snapshot, isOnline, pendingCount, data.month]);
 
   useEffect(() => {
     const handler = () => {

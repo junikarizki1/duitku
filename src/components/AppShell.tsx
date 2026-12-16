@@ -4,14 +4,18 @@ import {
   ArrowLeftRight,
   BarChart3,
   CalendarClock,
+  CloudOff,
   Home,
+  Loader2,
   LogOut,
   Menu,
   PiggyBank,
   Plus,
+  RefreshCw,
   Settings,
   Tags,
   Wallet,
+  WifiOff,
 } from 'lucide-react';
 import { signOut } from 'next-auth/react';
 import Link from 'next/link';
@@ -42,10 +46,22 @@ const DESKTOP_NAV = [
 
 export function AppShell({ userName, userEmail, children }: AppShellProps) {
   const pathname = usePathname();
-  const { openQuickAdd } = useAppContext();
+  const {
+    openQuickAdd,
+    isOnline,
+    isSyncing,
+    pendingCount,
+    syncNow,
+    clearBrowserCachesForSignOut,
+  } = useAppContext();
 
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname.startsWith(href);
+
+  const handleSignOut = async () => {
+    await clearBrowserCachesForSignOut();
+    await signOut({ callbackUrl: '/masuk' });
+  };
 
   return (
     <div className="min-h-screen flex bg-background text-foreground">
@@ -101,6 +117,46 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         </nav>
 
         <div className="p-4 border-t border-sidebar-border space-y-3">
+          {(!isOnline || isSyncing || pendingCount > 0) && (
+            <div
+              role="status"
+              className={cn(
+                'flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs',
+                !isOnline
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                  : 'border-primary/30 bg-primary/10 text-primary'
+              )}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {!isOnline ? (
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                ) : isSyncing ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <CloudOff className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="truncate font-medium">
+                  {!isOnline
+                    ? pendingCount > 0
+                      ? `Offline (${pendingCount} tertunda)`
+                      : 'Mode Offline'
+                    : isSyncing
+                    ? 'Menyinkronkan...'
+                    : `${pendingCount} belum sinkron`}
+                </span>
+              </div>
+              {isOnline && !isSyncing && pendingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void syncNow()}
+                  className="shrink-0 font-semibold underline underline-offset-2"
+                >
+                  Sinkron
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="px-1">
             <p className="text-sm font-medium truncate">{userName}</p>
             <p className="text-xs text-muted-foreground truncate">{userEmail}</p>
@@ -108,7 +164,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           <Button
             variant="ghost"
             className="w-full justify-start h-11 rounded-xl gap-2.5 text-muted-foreground hover:text-destructive"
-            onClick={() => signOut({ callbackUrl: '/masuk' })}
+            onClick={() => void handleSignOut()}
           >
             <LogOut className="h-4 w-4" />
             <span>Keluar</span>
@@ -129,10 +185,69 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
             </span>
             <span>DuitKu</span>
           </Link>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
+            {!isOnline && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                <WifiOff className="h-3 w-3" />
+                <span>Offline</span>
+              </span>
+            )}
+            {isOnline && (isSyncing || pendingCount > 0) && (
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                disabled={isSyncing}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary"
+              >
+                <RefreshCw className={cn('h-3 w-3', isSyncing && 'animate-spin')} />
+                <span>{isSyncing ? 'Sinkron...' : `${pendingCount}`}</span>
+              </button>
+            )}
             <ThemeToggle />
           </div>
         </header>
+
+        {(!isOnline || isSyncing || pendingCount > 0) && (
+          <div
+            role="status"
+            className={cn(
+              'px-4 py-2 text-xs border-b flex items-center justify-between gap-2',
+              !isOnline
+                ? 'bg-amber-500/10 border-amber-500/20 text-amber-900 dark:text-amber-200'
+                : 'bg-primary/10 border-primary/20 text-primary'
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {!isOnline ? (
+                <WifiOff className="h-3.5 w-3.5 shrink-0" />
+              ) : isSyncing ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="truncate">
+                {!isOnline
+                  ? pendingCount > 0
+                    ? `Mode offline aktif • ${pendingCount} perubahan akan disinkronkan otomatis saat online.`
+                    : 'Mode offline aktif • Perubahan tersimpan di perangkat dan akan sinkron otomatis saat online.'
+                  : isSyncing
+                  ? `Menyinkronkan ${pendingCount} perubahan offline ke server...`
+                  : `${pendingCount} perubahan offline menunggu sinkronisasi.`}
+              </span>
+            </div>
+            {isOnline && !isSyncing && pendingCount > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-xs rounded-lg shrink-0"
+                onClick={() => void syncNow()}
+              >
+                Sinkronkan
+              </Button>
+            )}
+          </div>
+        )}
 
         <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-5 sm:px-6 md:py-8 pb-24 md:pb-10">
           {children}

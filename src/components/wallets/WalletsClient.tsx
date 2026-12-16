@@ -13,7 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAppContext } from '@/components/AppContext';
 import {
@@ -52,6 +52,7 @@ import {
   formatThousandDots,
   parseRupiahInput,
 } from '@/lib/money';
+import { generateUuid, isBrowserOnline } from '@/lib/offline/sync-engine';
 
 const ACCOUNT_TYPE_META: Record<
   AccountType,
@@ -69,7 +70,14 @@ export function WalletsClient({
   initialAccounts: AccountWithBalance[];
 }) {
   const router = useRouter();
-  const { setAccounts: setContextAccounts } = useAppContext();
+  const {
+    accounts: contextAccounts,
+    setAccounts: setContextAccounts,
+    executeMutation,
+    isOnline,
+    pendingCount,
+    snapshotVersion,
+  } = useAppContext();
   const [items, setItems] = useState<AccountWithBalance[]>(initialAccounts);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AccountWithBalance | null>(null);
@@ -95,7 +103,16 @@ export function WalletsClient({
     [activeAccounts]
   );
 
-  const syncAccountsFromServer = async () => {
+  useEffect(() => {
+    if (snapshotVersion > 0) {
+      setItems(contextAccounts);
+    }
+  }, [snapshotVersion, contextAccounts]);
+
+  const syncAccountsFromServer = async (offline: boolean) => {
+    if (offline || !isOnline || !isBrowserOnline() || pendingCount > 0) {
+      return;
+    }
     const res = await fetch('/api/accounts?includeArchived=true');
     if (res.ok) {
       const data = (await res.json()) as { accounts: AccountWithBalance[] };
@@ -141,69 +158,101 @@ export function WalletsClient({
 
     setSaving(true);
     try {
+      const targetId = editing ? editing.id : generateUuid();
       const url = editing ? `/api/accounts/${editing.id}` : '/api/accounts';
       const method = editing ? 'PATCH' : 'POST';
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: trimmed,
-          type,
-          initialBalance: parsedInitial,
-        }),
+      const payload = {
+        ...(editing ? {} : { id: targetId }),
+        name: trimmed,
+        type,
+        initialBalance: parsedInitial,
+      };
+
+      const result = await executeMutation({
+        entity: 'account',
+        action: editing ? 'update' : 'create',
+        targetId,
+        payload,
+        onlineRequest: () =>
+          fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setFormError(data.error ?? 'Gagal menyimpan dompet.');
+
+      if (!result.ok) {
+        setFormError(result.error ?? 'Gagal menyimpan dompet.');
         return;
       }
 
       setDialogOpen(false);
-      toast.success(editing ? 'Dompet diperbarui' : 'Dompet ditambahkan');
-      await syncAccountsFromServer();
-    } catch {
-      setFormError('Kendala jaringan. Silakan coba lagi.');
+      toast.success(
+        result.offline
+          ? editing
+            ? 'Perubahan dompet disimpan offline'
+            : 'Dompet ditambahkan offline'
+          : editing
+          ? 'Dompet diperbarui'
+          : 'Dompet ditambahkan'
+      );
+      await syncAccountsFromServer(result.offline);
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleArchive = async (acc: AccountWithBalance) => {
-    try {
-      const res = await fetch(`/api/accounts/${acc.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ archived: !acc.archived }),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        toast.error(data.error ?? 'Gagal mengubah status arsip dompet.');
-        return;
-      }
-      toast.success(acc.archived ? 'Dompet dipulihkan' : 'Dompet diarsipkan');
-      await syncAccountsFromServer();
-    } catch {
-      toast.error('Kendala jaringan. Silakan coba lagi.');
+    const result = await executeMutation({
+      entity: 'account',
+      action: 'update',
+      targetId: acc.id,
+      payload: { archived: !acc.archived },
+      onlineRequest: () =>
+        fetch(`/api/accounts/${acc.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ archived: !acc.archived }),
+        }),
+    });
+
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal mengubah status arsip dompet.');
+      return;
     }
+    toast.success(acc.archived ? 'Dompet dipulihkan' : 'Dompet diarsipkan');
+    await syncAccountsFromServer(result.offline);
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    try {
-      const res = await fetch(`/api/accounts/${deleteTarget.id}`, {
-        method: 'DELETE',
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        toast.error(data.error ?? 'Gagal menghapus dompet.');
-        return;
-      }
+    const target = deleteTarget;
+    if (target.transactionCount > 0) {
+      toast.error(
+        'Dompet yang sudah memiliki transaksi tidak dapat dihapus permanen. Gunakan arsip sebagai gantinya.'
+      );
       setDeleteTarget(null);
-      toast.success('Dompet dihapus');
-      await syncAccountsFromServer();
-    } catch {
-      toast.error('Kendala jaringan. Silakan coba lagi.');
+      return;
     }
+
+    const result = await executeMutation({
+      entity: 'account',
+      action: 'delete',
+      targetId: target.id,
+      payload: {},
+      onlineRequest: () =>
+        fetch(`/api/accounts/${target.id}`, {
+          method: 'DELETE',
+        }),
+    });
+
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal menghapus dompet.');
+      return;
+    }
+    setDeleteTarget(null);
+    toast.success('Dompet dihapus');
+    await syncAccountsFromServer(result.offline);
   };
 
   return (

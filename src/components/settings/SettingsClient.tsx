@@ -1,14 +1,18 @@
 'use client';
 
 import {
+  CheckCircle2,
   Download,
   FileJson,
   FileSpreadsheet,
   KeyRound,
   Loader2,
+  RefreshCw,
   ShieldAlert,
   Trash2,
   User,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { signOut, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -43,7 +47,16 @@ export function SettingsClient({
 }) {
   const router = useRouter();
   const { update: updateSession } = useSession();
-  const { notifyDataChanged } = useAppContext();
+  const {
+    notifyDataChanged,
+    isOnline,
+    isSyncing,
+    pendingCount,
+    lastSyncedAt,
+    syncError,
+    syncNow,
+    clearBrowserCachesForSignOut,
+  } = useAppContext();
 
   // Profile
   const [name, setName] = useState(initialName);
@@ -157,6 +170,7 @@ export function SettingsClient({
       setDeleteTxOpen(false);
       setDeleteTxConfirm('');
       toast.success('Semua data transaksi telah dihapus');
+      await syncNow({ silent: true, hydrateIfEmpty: true });
       notifyDataChanged();
       router.refresh();
     } catch {
@@ -187,6 +201,7 @@ export function SettingsClient({
       }
 
       toast.success('Akun berhasil dihapus');
+      await clearBrowserCachesForSignOut();
       await signOut({ callbackUrl: '/masuk' });
     } catch {
       toast.error('Kendala jaringan. Silakan coba lagi.');
@@ -203,6 +218,86 @@ export function SettingsClient({
           Kelola profil, keamanan, cadangan data, dan akun DuitKu kamu.
         </p>
       </div>
+
+      {/* Offline & Sync */}
+      <Card className="rounded-2xl shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            {isOnline ? (
+              <Wifi className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            )}
+            <span>Mode Offline & Sinkronisasi</span>
+          </CardTitle>
+          <CardDescription>
+            Data tersimpan di perangkat agar tetap bisa mencatat transaksi tanpa sinyal, lalu otomatis sinkron saat online.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border bg-muted/30 p-3">
+              <p className="text-xs text-muted-foreground">Status Koneksi</p>
+              <p className="text-sm font-semibold mt-0.5 flex items-center gap-1.5">
+                {isOnline ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Online</span>
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                    <span>Offline</span>
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="rounded-xl border bg-muted/30 p-3">
+              <p className="text-xs text-muted-foreground">Antrean Sinkron</p>
+              <p className="text-sm font-semibold mt-0.5 tabular-nums">
+                {pendingCount} perubahan
+              </p>
+            </div>
+            <div className="rounded-xl border bg-muted/30 p-3">
+              <p className="text-xs text-muted-foreground">Sinkron Terakhir</p>
+              <p className="text-sm font-semibold mt-0.5 truncate">
+                {lastSyncedAt
+                  ? new Date(lastSyncedAt).toLocaleString('id-ID', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })
+                  : 'Belum pernah'}
+              </p>
+            </div>
+          </div>
+
+          {syncError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+            >
+              {syncError}
+            </div>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 rounded-xl gap-2"
+            disabled={!isOnline || isSyncing}
+            onClick={() => void syncNow({ silent: false, hydrateIfEmpty: true })}
+          >
+            <RefreshCw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} />
+            <span>
+              {isSyncing
+                ? 'Menyinkronkan...'
+                : pendingCount > 0
+                ? 'Sinkronkan Perubahan Sekarang'
+                : 'Perbarui Data Offline'}
+            </span>
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* Profile */}
       <Card className="rounded-2xl shadow-sm">

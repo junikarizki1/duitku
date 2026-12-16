@@ -173,4 +173,100 @@ test.describe('DuitKu v2 E2E', () => {
     await ctxA.close();
     await ctxB.close();
   });
+
+  test('offline mode: record transaction offline, survive navigation/reload, and auto-sync when back online', async ({
+    page,
+  }) => {
+    const email = uniqueEmail('e2e-offline');
+    const pass = 'Rahasia123!';
+
+    // 1. Register & create initial wallet online
+    await page.goto('/daftar');
+    await page.getByLabel('Nama').fill('Rina Offline');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Kata Sandi').fill(pass);
+    await page.getByRole('button', { name: 'Daftar' }).click();
+
+    await expect(page.getByText('Buat dompet pertamamu')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.getByLabel('Nama Dompet').fill('Dompet Harian');
+    await page.getByLabel('Saldo Awal (Rp)').fill('1000000');
+
+    const syncPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/sync') && res.status() === 200
+    );
+    await page.getByRole('button', { name: 'Mulai Catat Keuangan' }).click();
+
+    await expect(page.getByText('Total Saldo Semua Dompet')).toBeVisible({
+      timeout: 15_000,
+    });
+    await syncPromise;
+
+    // Wait for service worker to become ready & precache /transaksi
+    await page.evaluate(async () => {
+      if ('serviceWorker' in navigator) {
+        await navigator.serviceWorker.ready;
+      }
+    });
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            const c = await caches.open('duitku-pages-v1');
+            const m = await c.match('/transaksi');
+            return Boolean(m);
+          }),
+        { timeout: 15_000 }
+      )
+      .toBe(true);
+
+    // 2. Go offline
+    await page.context().setOffline(true);
+    await expect(page.getByText(/Mode offline aktif/i)).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // 3. Create transaction while offline
+    await page.getByRole('button', { name: 'Catat Transaksi' }).first().click();
+    await page.getByLabel('Jumlah').fill('125000');
+    await page.getByLabel('Catatan (opsional)').fill('Beli kopi offline');
+    await page.getByRole('button', { name: 'Simpan', exact: true }).click();
+
+    await expect(page.getByText(/Tersimpan offline/i)).toBeVisible();
+    await expect(page.getByText('Rp 875.000').first()).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // 4. Navigate to /transaksi while still offline
+    await page.getByRole('link', { name: 'Transaksi' }).first().click();
+    await expect(page.getByText('Beli kopi offline')).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // 5. Come back online and verify automatic sync
+    const postSyncPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/sync') &&
+        res.request().method() === 'POST' &&
+        res.status() === 200
+    );
+    await page.context().setOffline(false);
+    await postSyncPromise;
+
+    await expect(
+      page.getByText(/perubahan offline berhasil disinkronkan/i)
+    ).toBeVisible({ timeout: 15_000 });
+
+    // 6. Reload from server and verify persisted data
+    await page.reload();
+    await expect(page.getByText('Beli kopi offline')).toBeVisible({
+      timeout: 10_000,
+    });
+    await page.getByRole('link', { name: 'Beranda' }).first().click();
+    await expect(page.getByText('Rp 875.000').first()).toBeVisible({
+      timeout: 10_000,
+    });
+  });
 });

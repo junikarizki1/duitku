@@ -9,7 +9,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { DATA_CHANGED_EVENT } from '@/components/AppContext';
+import { DATA_CHANGED_EVENT, useAppContext } from '@/components/AppContext';
 import { MonthlyComparisonChart } from '@/components/charts/MonthlyComparisonChart';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +19,8 @@ import type { ReportData, ReportPreset } from '@/lib/data/reports';
 import { formatTanggalIndonesia } from '@/lib/date';
 import { getCategoryIcon } from '@/lib/icons';
 import { formatRupiah } from '@/lib/money';
+import { computeLocalReport } from '@/lib/offline/compute';
+import { isBrowserOnline } from '@/lib/offline/sync-engine';
 import { cn } from '@/lib/utils';
 
 const PRESET_OPTIONS: { value: ReportPreset; label: string }[] = [
@@ -30,6 +32,7 @@ const PRESET_OPTIONS: { value: ReportPreset; label: string }[] = [
 ];
 
 export function ReportsClient({ initialReport }: { initialReport: ReportData }) {
+  const { snapshot, snapshotVersion, isOnline, pendingCount } = useAppContext();
   const [report, setReport] = useState<ReportData>(initialReport);
   const [preset, setPreset] = useState<ReportPreset>(initialReport.preset);
   const [customStart, setCustomStart] = useState(initialReport.startDate);
@@ -40,8 +43,21 @@ export function ReportsClient({ initialReport }: { initialReport: ReportData }) 
 
   const fetchReport = useCallback(
     async (nextPreset: ReportPreset, start?: string, end?: string) => {
-      setLoading(true);
       setError(null);
+
+      if ((!isOnline || !isBrowserOnline() || pendingCount > 0) && snapshot) {
+        const local = computeLocalReport(snapshot, {
+          preset: nextPreset,
+          startDate: start,
+          endDate: end,
+        });
+        setReport(local);
+        setCustomStart(local.startDate);
+        setCustomEnd(local.endDate);
+        return;
+      }
+
+      setLoading(true);
       try {
         const params = new URLSearchParams({ preset: nextPreset });
         if (nextPreset === 'custom' && start && end) {
@@ -55,13 +71,36 @@ export function ReportsClient({ initialReport }: { initialReport: ReportData }) 
         setCustomStart(data.startDate);
         setCustomEnd(data.endDate);
       } catch {
-        setError('Gagal memuat data laporan.');
+        if (snapshot) {
+          const local = computeLocalReport(snapshot, {
+            preset: nextPreset,
+            startDate: start,
+            endDate: end,
+          });
+          setReport(local);
+          setCustomStart(local.startDate);
+          setCustomEnd(local.endDate);
+        } else {
+          setError('Gagal memuat data laporan.');
+        }
       } finally {
         setLoading(false);
       }
     },
-    []
+    [isOnline, pendingCount, snapshot]
   );
+
+  useEffect(() => {
+    if (snapshotVersion === 0 || !snapshot) return;
+    if (!isOnline || !isBrowserOnline() || pendingCount > 0 || snapshot.syncedAt) {
+      const local = computeLocalReport(snapshot, {
+        preset,
+        startDate: customStart,
+        endDate: customEnd,
+      });
+      setReport(local);
+    }
+  }, [snapshotVersion, snapshot, isOnline, pendingCount, preset, customStart, customEnd]);
 
   useEffect(() => {
     const handler = () => {

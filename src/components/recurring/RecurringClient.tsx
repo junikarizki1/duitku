@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAppContext } from '@/components/AppContext';
 import {
@@ -53,6 +53,7 @@ import {
   formatThousandDots,
   parseRupiahInput,
 } from '@/lib/money';
+import { generateUuid, isBrowserOnline } from '@/lib/offline/sync-engine';
 import { cn } from '@/lib/utils';
 
 const WEEKDAY_NAMES = [
@@ -71,7 +72,17 @@ export function RecurringClient({
   initialRules: RecurringRuleItem[];
 }) {
   const router = useRouter();
-  const { accounts, categories, today, notifyDataChanged } = useAppContext();
+  const {
+    accounts,
+    categories,
+    today,
+    snapshot,
+    snapshotVersion,
+    isOnline,
+    pendingCount,
+    executeMutation,
+    syncNow,
+  } = useAppContext();
   const [rules, setRules] = useState<RecurringRuleItem[]>(initialRules);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringRuleItem | null>(null);
@@ -99,13 +110,23 @@ export function RecurringClient({
     [categories, type]
   );
 
-  const reloadRules = async () => {
+  useEffect(() => {
+    if (snapshotVersion === 0 || !snapshot) return;
+    if (!isOnline || !isBrowserOnline() || pendingCount > 0 || snapshot.syncedAt) {
+      setRules(snapshot.recurringRules);
+    }
+  }, [snapshotVersion, snapshot, isOnline, pendingCount]);
+
+  const reloadRules = async (offline: boolean) => {
+    if (offline || !isOnline || !isBrowserOnline() || pendingCount > 0) {
+      return;
+    }
     const res = await fetch('/api/recurring');
     if (res.ok) {
       const data = (await res.json()) as { rules: RecurringRuleItem[] };
       setRules(data.rules);
     }
-    notifyDataChanged();
+    void syncNow({ silent: true, hydrateIfEmpty: true });
     router.refresh();
   };
 
@@ -169,7 +190,9 @@ export function RecurringClient({
 
     setSaving(true);
     try {
+      const targetId = editing ? editing.id : generateUuid();
       const payload = {
+        ...(editing ? {} : { id: targetId }),
         accountId,
         categoryId,
         type,
@@ -185,61 +208,83 @@ export function RecurringClient({
       const url = editing ? `/api/recurring/${editing.id}` : '/api/recurring';
       const method = editing ? 'PATCH' : 'POST';
 
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      const result = await executeMutation({
+        entity: 'recurring',
+        action: editing ? 'update' : 'create',
+        targetId,
+        payload,
+        onlineRequest: () =>
+          fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setFormError(data.error ?? 'Gagal menyimpan aturan berulang.');
+
+      if (!result.ok) {
+        setFormError(result.error ?? 'Gagal menyimpan aturan berulang.');
         return;
       }
 
       setDialogOpen(false);
-      toast.success(editing ? 'Jadwal berulang diperbarui' : 'Jadwal berulang dibuat');
-      await reloadRules();
-    } catch {
-      setFormError('Kendala jaringan. Silakan coba lagi.');
+      toast.success(
+        result.offline
+          ? editing
+            ? 'Jadwal berulang diperbarui offline'
+            : 'Jadwal berulang dibuat offline'
+          : editing
+          ? 'Jadwal berulang diperbarui'
+          : 'Jadwal berulang dibuat'
+      );
+      await reloadRules(result.offline);
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleActive = async (rule: RecurringRuleItem) => {
-    try {
-      const res = await fetch(`/api/recurring/${rule.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active: !rule.active }),
-      });
-      if (!res.ok) {
-        toast.error('Gagal mengubah status jadwal.');
-        return;
-      }
-      toast.success(rule.active ? 'Jadwal dijeda' : 'Jadwal diaktifkan');
-      await reloadRules();
-    } catch {
-      toast.error('Kendala jaringan. Silakan coba lagi.');
+    const result = await executeMutation({
+      entity: 'recurring',
+      action: 'update',
+      targetId: rule.id,
+      payload: { active: !rule.active },
+      onlineRequest: () =>
+        fetch(`/api/recurring/${rule.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active: !rule.active }),
+        }),
+    });
+
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal mengubah status jadwal.');
+      return;
     }
+    toast.success(rule.active ? 'Jadwal dijeda' : 'Jadwal diaktifkan');
+    await reloadRules(result.offline);
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    try {
-      const res = await fetch(`/api/recurring/${deleteTarget.id}`, {
-        method: 'DELETE',
-      });
-      if (!res.ok) {
-        toast.error('Gagal menghapus jadwal.');
-        return;
-      }
-      setDeleteTarget(null);
-      toast.success('Jadwal berulang dihapus');
-      await reloadRules();
-    } catch {
-      toast.error('Kendala jaringan. Silakan coba lagi.');
+    const target = deleteTarget;
+    const result = await executeMutation({
+      entity: 'recurring',
+      action: 'delete',
+      targetId: target.id,
+      payload: {},
+      onlineRequest: () =>
+        fetch(`/api/recurring/${target.id}`, {
+          method: 'DELETE',
+        }),
+    });
+
+    if (!result.ok) {
+      toast.error(result.error ?? 'Gagal menghapus jadwal.');
+      return;
     }
+    setDeleteTarget(null);
+    toast.success('Jadwal berulang dihapus');
+    await reloadRules(result.offline);
   };
 
   return (
