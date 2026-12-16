@@ -1,7 +1,6 @@
-import { ChevronRight, LogOut, PiggyBank, CalendarClock, Settings, Tags, Wallet } from 'lucide-react';
+import { ChevronRight, PiggyBank, CalendarClock, Settings, Tags, Wallet } from 'lucide-react';
 import Link from 'next/link';
-import { signOut } from '@/auth';
-import { Button } from '@/components/ui/button';
+import { SignOutButton } from '@/components/SignOutButton';
 import { Card, CardContent } from '@/components/ui/card';
 import { requirePageUser } from '@/lib/auth-helpers';
 
@@ -78,21 +77,7 @@ export default async function LainnyaPage() {
         </CardContent>
       </Card>
 
-      <form
-        action={async () => {
-          'use server';
-          await signOut({ redirectTo: '/masuk' });
-        }}
-      >
-        <Button
-          type="submit"
-          variant="outline"
-          className="w-full h-11 rounded-xl gap-2 text-destructive hover:text-destructive"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Keluar dari Akun</span>
-        </Button>
-      </form>
+      <SignOutButton />
     </div>
   );
 }

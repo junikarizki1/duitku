@@ -204,7 +204,7 @@ test.describe('DuitKu v2 E2E', () => {
     });
     await syncPromise;
 
-    // Wait for service worker to become ready & precache /transaksi
+    // Wait for service worker to become ready & precache all app routes
     await page.evaluate(async () => {
       if ('serviceWorker' in navigator) {
         await navigator.serviceWorker.ready;
@@ -214,19 +214,43 @@ test.describe('DuitKu v2 E2E', () => {
       .poll(
         async () =>
           page.evaluate(async () => {
-            const c = await caches.open('duitku-pages-v1');
-            const m = await c.match('/transaksi');
-            return Boolean(m);
+            const pages = await caches.open('duitku-pages-v2');
+            const rsc = await caches.open('duitku-rsc-v2');
+            const routes = [
+              '/',
+              '/transaksi',
+              '/laporan',
+              '/anggaran',
+              '/berulang',
+              '/dompet',
+              '/kategori',
+              '/pengaturan',
+              '/lainnya',
+            ];
+            for (const r of routes) {
+              const p = await pages.match(r);
+              const s = await rsc.match(`${window.location.origin}${r}?__sw_rsc=1`);
+              if (!p || !s) return false;
+            }
+            return true;
           }),
-        { timeout: 15_000 }
+        { timeout: 25_000 }
       )
       .toBe(true);
 
-    // 2. Go offline
+    // 2. Go offline & verify mobile banner is responsive without truncation overflow
+    await page.setViewportSize({ width: 360, height: 780 });
     await page.context().setOffline(true);
-    await expect(page.getByText(/Mode offline aktif/i)).toBeVisible({
+    await expect(page.getByText(/Mode offline aktif\./i)).toBeVisible({
       timeout: 10_000,
     });
+    const hasOfflineOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    expect(hasOfflineOverflow).toBe(false);
+
+    // Reset to desktop viewport for sidebar navigation across all menus
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // 3. Create transaction while offline
     await page.getByRole('button', { name: 'Catat Transaksi' }).first().click();
@@ -239,9 +263,62 @@ test.describe('DuitKu v2 E2E', () => {
       timeout: 10_000,
     });
 
-    // 4. Navigate to /transaksi while still offline
+    // 4. Navigate across ALL menus while still offline and ensure none are blank
     await page.getByRole('link', { name: 'Transaksi' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Transaksi' })).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(page.getByText('Beli kopi offline')).toBeVisible({
+      timeout: 10_000,
+    });
+
+    await page.getByRole('link', { name: 'Laporan' }).first().click();
+    await expect(
+      page.getByRole('heading', { name: 'Laporan Keuangan' })
+    ).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('link', { name: 'Anggaran' }).first().click();
+    await expect(
+      page.getByRole('heading', { name: 'Anggaran Bulanan' })
+    ).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('link', { name: 'Berulang' }).first().click();
+    await expect(
+      page.getByRole('heading', { name: 'Transaksi Berulang' })
+    ).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('link', { name: 'Dompet' }).first().click();
+    await expect(
+      page.getByRole('heading', { name: 'Dompet & Rekening' })
+    ).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('link', { name: 'Kategori' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Kategori' })).toBeVisible({
+      timeout: 10_000,
+    });
+
+    await page.getByRole('link', { name: 'Pengaturan' }).first().click();
+    await expect(
+      page.getByRole('heading', { name: 'Pengaturan' })
+    ).toBeVisible({ timeout: 10_000 });
+
+    await page.goto('/lainnya');
+    await expect(page.getByRole('heading', { name: 'Lainnya' })).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Test mobile bottom nav -> Lainnya -> Dompet & Rekening while offline
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.getByRole('link', { name: /Dompet & Rekening/i }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Dompet & Rekening' })
+    ).toBeVisible({ timeout: 10_000 });
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await page.getByRole('link', { name: 'Beranda' }).first().click();
+    await expect(
+      page.getByRole('main').getByText('Total Saldo Semua Dompet')
+    ).toBeVisible({
       timeout: 10_000,
     });
 
@@ -261,10 +338,9 @@ test.describe('DuitKu v2 E2E', () => {
 
     // 6. Reload from server and verify persisted data
     await page.reload();
-    await expect(page.getByText('Beli kopi offline')).toBeVisible({
+    await expect(page.getByRole('main').getByText('Beli kopi offline').first()).toBeVisible({
       timeout: 10_000,
     });
-    await page.getByRole('link', { name: 'Beranda' }).first().click();
     await expect(page.getByText('Rp 875.000').first()).toBeVisible({
       timeout: 10_000,
     });

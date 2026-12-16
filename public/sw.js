@@ -1,6 +1,6 @@
-const STATIC_CACHE = 'duitku-static-v1';
-const PAGES_CACHE = 'duitku-pages-v1';
-const RSC_CACHE = 'duitku-rsc-v1';
+const STATIC_CACHE = 'duitku-static-v2';
+const PAGES_CACHE = 'duitku-pages-v2';
+const RSC_CACHE = 'duitku-rsc-v2';
 
 const APP_ROUTES = [
   '/',
@@ -22,6 +22,16 @@ const PRECACHE_STATIC = [
   '/icons/icon-512.png',
   '/icons/icon.svg',
 ];
+
+// Router state tree for navigating inside the (app) layout segment
+const APP_ROUTER_STATE_TREE = encodeURIComponent(
+  JSON.stringify([
+    '',
+    {
+      children: ['(app)', { children: ['__PAGE__', {}] }],
+    },
+  ])
+);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -63,10 +73,29 @@ function isAuthRedirect(response) {
   }
 }
 
+function extractStaticAssetPaths(text) {
+  const normalized = text
+    .replace(/\\u002[fF]/g, '/')
+    .replace(/\\\//g, '/');
+  const matches = normalized.match(
+    /(?:\/_next\/)?static\/(?:chunks|css|media)\/[^"'\s<>\\]+/g
+  );
+  if (!matches) return [];
+  const paths = new Set();
+  for (const raw of matches) {
+    const clean = raw.replace(/[),.;]+$/, '');
+    if (clean.startsWith('/_next/')) {
+      paths.add(clean);
+    } else if (clean.startsWith('static/')) {
+      paths.add(`/_next/${clean}`);
+    }
+  }
+  return Array.from(paths);
+}
+
 async function cacheStaticAssetsFromText(staticCache, text) {
-  const matches = text.match(/\/_next\/static\/[^"'\s<>\\]+/g);
-  if (!matches) return;
-  const uniqueUrls = Array.from(new Set(matches));
+  const uniqueUrls = extractStaticAssetPaths(text);
+  if (uniqueUrls.length === 0) return;
   await Promise.allSettled(
     uniqueUrls.map(async (assetPath) => {
       try {
@@ -77,45 +106,69 @@ async function cacheStaticAssetsFromText(staticCache, text) {
           await staticCache.put(assetPath, assetRes);
         }
       } catch {
-        // Ignore
+        // Ignore offline/network errors
       }
     })
   );
 }
 
-async function precacheAppRoutes() {
-  const [pagesCache, rscCache, staticCache] = await Promise.all([
-    caches.open(PAGES_CACHE),
-    caches.open(RSC_CACHE),
-    caches.open(STATIC_CACHE),
-  ]);
-
-  for (const route of APP_ROUTES) {
-    try {
-      const htmlRes = await fetch(route, {
+async function precacheSingleRoute(route, pagesCache, rscCache, staticCache) {
+  try {
+    const [htmlRes, rscRes] = await Promise.all([
+      fetch(route, {
         credentials: 'include',
         headers: { Accept: 'text/html' },
-      });
-      if (htmlRes.ok && !isAuthRedirect(htmlRes)) {
-        const htmlText = await htmlRes.clone().text();
-        await cacheStaticAssetsFromText(staticCache, htmlText);
-        await pagesCache.put(route, htmlRes.clone());
-      }
-
-      const rscRes = await fetch(route, {
+      }),
+      fetch(route, {
         credentials: 'include',
-        headers: { RSC: '1' },
-      });
-      if (rscRes.ok && !isAuthRedirect(rscRes)) {
-        const rscText = await rscRes.clone().text();
-        await cacheStaticAssetsFromText(staticCache, rscText);
-        const rscKey = `${self.location.origin}${route}?__sw_rsc=1`;
-        await rscCache.put(rscKey, rscRes.clone());
-      }
-    } catch {
-      // Ignore offline/network errors during precache
+        headers: {
+          RSC: '1',
+          'Next-Router-State-Tree': APP_ROUTER_STATE_TREE,
+        },
+      }),
+    ]);
+
+    if (htmlRes.ok && !isAuthRedirect(htmlRes)) {
+      const htmlText = await htmlRes.clone().text();
+      await cacheStaticAssetsFromText(staticCache, htmlText);
+      await pagesCache.put(route, htmlRes);
     }
+
+    if (rscRes.ok && !isAuthRedirect(rscRes)) {
+      const rscText = await rscRes.clone().text();
+      await cacheStaticAssetsFromText(staticCache, rscText);
+      const rscKey = `${self.location.origin}${route}?__sw_rsc=1`;
+      await rscCache.put(rscKey, rscRes);
+    }
+  } catch {
+    // Ignore offline/network errors during precache
   }
+}
+
+let precacheInFlight = null;
+
+async function precacheAppRoutes() {
+  if (precacheInFlight) return precacheInFlight;
+  precacheInFlight = (async () => {
+    const [pagesCache, rscCache, staticCache] = await Promise.all([
+      caches.open(PAGES_CACHE),
+      caches.open(RSC_CACHE),
+      caches.open(STATIC_CACHE),
+    ]);
+
+    // Process in small batches of 3 to balance speed and server load
+    for (let i = 0; i < APP_ROUTES.length; i += 3) {
+      const batch = APP_ROUTES.slice(i, i + 3);
+      await Promise.allSettled(
+        batch.map((route) =>
+          precacheSingleRoute(route, pagesCache, rscCache, staticCache)
+        )
+      );
+    }
+  })().finally(() => {
+    precacheInFlight = null;
+  });
+  return precacheInFlight;
 }
 
 self.addEventListener('message', (event) => {
@@ -154,21 +207,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1. Static assets: Cache-first with background/network fill
+  // 1. Static assets: Stale-while-revalidate (instant offline, fresh when online)
   if (isStaticAsset(url.pathname)) {
     event.respondWith(
       caches.open(STATIC_CACHE).then(async (cache) => {
         const cached = await cache.match(request);
-        if (cached) return cached;
-        try {
-          const networkRes = await fetch(request);
-          if (networkRes.ok) {
-            cache.put(request, networkRes.clone());
-          }
-          return networkRes;
-        } catch {
-          return new Response('', { status: 504 });
+        const networkPromise = fetch(request)
+          .then((networkRes) => {
+            if (networkRes.ok) {
+              cache.put(request, networkRes.clone());
+            }
+            return networkRes;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkPromise);
+          return cached;
         }
+        const networkRes = await networkPromise;
+        return networkRes ?? new Response('', { status: 504 });
       })
     );
     return;
@@ -178,22 +236,29 @@ self.addEventListener('fetch', (event) => {
   const isRsc =
     request.headers.get('RSC') === '1' || url.searchParams.has('_rsc');
   if (isRsc && APP_ROUTE_SET.has(url.pathname)) {
+    const isPrefetch = request.headers.get('Next-Router-Prefetch') === '1';
     const rscKey = `${url.origin}${url.pathname}?__sw_rsc=1`;
+
     event.respondWith(
       caches.open(RSC_CACHE).then(async (cache) => {
         try {
           const networkRes = await fetch(request);
-          if (networkRes.ok && !isAuthRedirect(networkRes)) {
+          // Never overwrite full RSC cache with partial Next-Router-Prefetch skeleton responses
+          if (!isPrefetch && networkRes.ok && !isAuthRedirect(networkRes)) {
+            const text = await networkRes.clone().text();
+            caches
+              .open(STATIC_CACHE)
+              .then((sc) => cacheStaticAssetsFromText(sc, text))
+              .catch(() => undefined);
             cache.put(rscKey, networkRes.clone());
           }
           return networkRes;
         } catch {
+          if (isPrefetch) {
+            return new Response('', { status: 204 });
+          }
           const cached = await cache.match(rscKey);
           if (cached) return cached;
-          const htmlFallback = await caches
-            .open(PAGES_CACHE)
-            .then((p) => p.match(url.pathname));
-          if (htmlFallback) return htmlFallback;
           return new Response('', { status: 503 });
         }
       })
@@ -208,16 +273,19 @@ self.addEventListener('fetch', (event) => {
         try {
           const networkRes = await fetch(request);
           if (networkRes.ok && !isAuthRedirect(networkRes)) {
+            const htmlText = await networkRes.clone().text();
+            caches
+              .open(STATIC_CACHE)
+              .then((sc) => cacheStaticAssetsFromText(sc, htmlText))
+              .catch(() => undefined);
             cache.put(url.pathname, networkRes.clone());
           }
           return networkRes;
         } catch {
           const exact = await cache.match(url.pathname);
           if (exact) return exact;
-          const home = await cache.match('/');
-          if (home) return home;
           return new Response(
-            '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DuitKu Offline</title></head><body style="font-family:sans-serif;padding:2rem;text-align:center"><h1>Sedang Offline</h1><p>Halaman ini belum tersimpan di cache perangkat. Silakan hubungkan internet sekali untuk menyimpan halaman ini.</p></body></html>',
+            '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DuitKu Offline</title></head><body style="font-family:sans-serif;padding:2rem;text-align:center"><h1>Sedang Offline</h1><p>Halaman ini belum tersimpan di cache perangkat. Silakan hubungkan internet sekali agar halaman ini tersedia offline.</p><button onclick="history.back()" style="margin-top:1rem;padding:0.6rem 1.2rem;border-radius:0.5rem;border:1px solid #ccc;background:#fff;cursor:pointer">Kembali</button></body></html>',
             {
               status: 503,
               headers: { 'Content-Type': 'text/html; charset=utf-8' },

@@ -211,25 +211,25 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
           <div
             role="status"
             className={cn(
-              'px-4 py-2 text-xs border-b flex items-center justify-between gap-2',
+              'px-4 py-2.5 text-xs border-b flex flex-wrap items-start sm:items-center justify-between gap-2',
               !isOnline
                 ? 'bg-amber-500/10 border-amber-500/20 text-amber-900 dark:text-amber-200'
                 : 'bg-primary/10 border-primary/20 text-primary'
             )}
           >
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
               {!isOnline ? (
-                <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                <WifiOff className="h-3.5 w-3.5 shrink-0 mt-0.5 sm:mt-0" />
               ) : isSyncing ? (
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 mt-0.5 sm:mt-0 animate-spin" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                <RefreshCw className="h-3.5 w-3.5 shrink-0 mt-0.5 sm:mt-0" />
               )}
-              <span className="truncate">
+              <span className="leading-relaxed break-words">
                 {!isOnline
                   ? pendingCount > 0
-                    ? `Mode offline aktif • ${pendingCount} perubahan akan disinkronkan otomatis saat online.`
-                    : 'Mode offline aktif • Perubahan tersimpan di perangkat dan akan sinkron otomatis saat online.'
+                    ? `Mode offline aktif. ${pendingCount} perubahan tersimpan di perangkat dan akan disinkronkan otomatis saat online.`
+                    : 'Mode offline aktif. Perubahan tersimpan di perangkat dan akan sinkron otomatis saat online.'
                   : isSyncing
                   ? `Menyinkronkan ${pendingCount} perubahan offline ke server...`
                   : `${pendingCount} perubahan offline menunggu sinkronisasi.`}
@@ -240,7 +240,7 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 px-2.5 text-xs rounded-lg shrink-0"
+                className="h-8 px-2.5 text-xs rounded-lg shrink-0"
                 onClick={() => void syncNow()}
               >
                 Sinkronkan

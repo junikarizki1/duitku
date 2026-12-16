@@ -269,7 +269,7 @@ export function AppProvider({
         const target =
           navigator.serviceWorker.controller ?? reg?.active ?? reg?.waiting;
         target?.postMessage({ type: 'PRECACHE_ROUTES' });
-      }, 1500);
+      }, 400);
     };
 
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
