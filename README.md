@@ -4,8 +4,8 @@ Aplikasi web pencatat keuangan pribadi berbasis Next.js 15 (App Router), TypeScr
 
 ## Fitur Utama
 
-- **Autentikasi & Isolasi Data**: Daftar (`/daftar`), masuk (`/masuk`), keluar, proteksi middleware, enkripsi kata sandi dengan `bcryptjs`, dan isolasi seluruh query berdasarkan `user_id` sesi.
-- **Dompet & Kategori**: Kelola beberapa dompet (`bank`, `cash`, `ewallet`, `other`), saldo dihitung otomatis dari saldo awal + pemasukan - pengeluaran + transfer masuk - transfer keluar, serta pengarsipan aman untuk dompet/kategori yang sudah terpakai.
+- **Autentikasi & Isolasi Data**: Daftar (`/daftar`), masuk (`/masuk`), **masuk/daftar dengan Google (OAuth)**, keluar, proteksi middleware, enkripsi kata sandi dengan `bcryptjs`, dan isolasi seluruh query berdasarkan `user_id` sesi.
+- **Dompet & Kategori**: Kelola beberapa dompet (`bank`, `cash`, `ewallet`, `other`), saldo dihitung otomatis dari saldo awal + pemasukan - pengeluaran + transfer masuk - transfer keluar, **grafik donat alokasi saldo per dompet**, serta pengarsipan aman untuk dompet/kategori yang sudah terpakai.
 - **Catat Transaksi Cepat**: Tombol `+` (dialog di desktop, bottom sheet di HP) dan pintasan `n` di desktop, input jumlah otomatis berformat ribuan (`1.500.000`), kategori paling sering dipakai di depan, chip tanggal (`Hari ini`, `Kemarin`, `Pilih tanggal`), dan dompet terakhir sebagai default.
 - **Daftar Transaksi & Ekspor**: Pencarian catatan/kategori, filter bulan, rentang tanggal, dompet, kategori, tipe, pengelompokan harian, paginasi, edit, hapus dengan **Urungkan (undo)**, serta ekspor CSV hasil filter.
 - **Beranda & Laporan**: Total saldo, ringkasan bulan ini vs bulan lalu, grafik pengeluaran harian dan donat kategori (Recharts), laporan rentang waktu kustom (`bulan ini`, `3/6/12 bulan`, `kustom`), rata-rata pengeluaran harian, dan 5 pengeluaran terbesar.
@@ -19,6 +19,10 @@ Salin `.env.example` menjadi `.env.local` dan isi nilainya:
 - `DATABASE_URL` — Connection string PostgreSQL Neon (rahasia, server-only)
 - `AUTH_SECRET` — Kunci acak rahasia sesi Auth.js v5
 - `ALLOW_REGISTRATION` — `"true"` atau `"false"` (default `"true"`)
+- `GOOGLE_CLIENT_ID` — Client ID OAuth Google (opsional; tombol Google tampil bila variabel ini dan secret diisi)
+- `GOOGLE_CLIENT_SECRET` — Client Secret OAuth Google
+
+Untuk login Google, daftarkan redirect URI `{URL_APLIKASI}/api/auth/callback/google` di Google Cloud Console.
 
 ## Cara Setup
 
@@ -66,4 +70,5 @@ Salin `.env.example` menjadi `.env.local` dan isi nilainya:
 - Penyimpanan sesi menggunakan JWT stateless (`strategy: "jwt"`), sehingga jika kata sandi diganti dari perangkat lain, sesi lama di perangkat lain tetap berlaku sampai masa cookie berakhir (`30 hari`) atau pengguna keluar.
 - Aplikasi dirancang untuk satu mata uang (`IDR` / Rupiah bulat tanpa desimal) dengan zona waktu acuan `Asia/Jakarta`.
 - Pengisian transaksi berulang berjalan saat pengguna membuka aplikasi (server-side on-demand, tanpa cron background), sehingga transaksi jatuh tempo baru tercatat pada saat aplikasi diakses.
+- Akun yang dibuat lewat Google tidak memiliki kata sandi DuitKu, sehingga ganti kata sandi dan hapus akun (yang meminta kata sandi) belum tersedia untuk akun tersebut.
 - Ikon PWA dibuat secara programatis sederhana; untuk distribusi toko aplikasi atau tampilan ikon yang lebih detail dapat diganti dengan aset desain khusus di `public/icons/`.

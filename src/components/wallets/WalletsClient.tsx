@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAppContext } from '@/components/AppContext';
+import { WalletAllocationChart } from '@/components/charts/WalletAllocationChart';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -270,18 +271,31 @@ export function WalletsClient({
         </Button>
       </div>
 
-      <Card className="rounded-2xl shadow-sm">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            Total Saldo Dompet Aktif
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-3xl font-bold tracking-tight tabular-nums">
-            {formatRupiah(totalBalance)}
-          </p>
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="rounded-2xl shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Total Saldo Dompet Aktif
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-3xl font-bold tracking-tight tabular-nums">
+              {formatRupiah(totalBalance)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl shadow-sm lg:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold">
+              Alokasi Saldo per Dompet
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <WalletAllocationChart accounts={activeAccounts} />
+          </CardContent>
+        </Card>
+      </div>
 
       {activeAccounts.length === 0 ? (
         <Card className="rounded-2xl shadow-sm">

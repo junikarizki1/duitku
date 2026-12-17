@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,9 +24,17 @@ import { registerSchema } from '@/lib/validators';
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
-export function RegisterForm({ allowRegistration }: { allowRegistration: boolean }) {
+export function RegisterForm({
+  allowRegistration,
+  googleEnabled = false,
+  initialError = null,
+}: {
+  allowRegistration: boolean;
+  googleEnabled?: boolean;
+  initialError?: string | null;
+}) {
   const router = useRouter();
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(initialError);
 
   const {
     register,
@@ -189,6 +198,17 @@ export function RegisterForm({ allowRegistration }: { allowRegistration: boolean
                     )}
                   </Button>
                 </form>
+
+                {googleEnabled && (
+                  <>
+                    <div className="my-4 flex items-center gap-3">
+                      <span className="h-px flex-1 bg-border" />
+                      <span className="text-xs text-muted-foreground">atau</span>
+                      <span className="h-px flex-1 bg-border" />
+                    </div>
+                    <GoogleSignInButton label="Daftar dengan Google" />
+                  </>
+                )}
 
                 <p className="mt-6 text-center text-sm text-muted-foreground">
                   Sudah punya akun?{' '}

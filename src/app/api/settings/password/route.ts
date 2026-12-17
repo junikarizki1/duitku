@@ -32,6 +32,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Pengguna tidak ditemukan.' }, { status: 404 });
     }
 
+    if (!user.passwordHash) {
+      return NextResponse.json(
+        {
+          error:
+            'Akun ini masuk dengan Google dan belum memiliki kata sandi untuk diganti.',
+        },
+        { status: 400 }
+      );
+    }
+
     const validCurrent = await bcrypt.compare(
       parsed.data.currentPassword,
       user.passwordHash

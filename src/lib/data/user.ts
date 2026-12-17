@@ -17,10 +17,21 @@ export class EmailAlreadyRegisteredError extends Error {
   }
 }
 
+export async function findUserByEmail(email: string) {
+  const db = getDb();
+  const normalizedEmail = email.trim().toLowerCase();
+  const [user] = await db
+    .select({ id: users.id, email: users.email, name: users.name })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${normalizedEmail}`)
+    .limit(1);
+  return user ?? null;
+}
+
 export async function createUserWithDefaults(input: {
   name: string;
   email: string;
-  passwordHash: string;
+  passwordHash: string | null;
 }): Promise<{ id: string; email: string; name: string }> {
   const db = getDb();
   const normalizedEmail = input.email.trim().toLowerCase();
@@ -103,7 +114,7 @@ export async function getUserWithPasswordHash(userId: string) {
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return user ?? null;
+  return user ? { ...user, passwordHash: user.passwordHash ?? null } : null;
 }
 
 export async function updateUserPasswordHash(userId: string, passwordHash: string) {
